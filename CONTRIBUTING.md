@@ -85,16 +85,18 @@ Git 관련 규칙은 [docs/GIT_WORKFLOW.md](./docs/GIT_WORKFLOW.md)에 따로 �
 - 짜증 3회 연속 정산 → `broken`, 그 사이 한 번이라도 짜증이 아니면 streak 0
 - 재우기는 오후에 `WRONG_SLOT`, 체력 부족 시 `NOT_ENOUGH_STAMINA`
 
-## 6. PR 체크리스트 (작성자)
+## 6. dev push 전 체크리스트
 
-- [ ] `pnpm typecheck && pnpm lint && pnpm test` 통과
+개발은 `dev`에서 하고, `git pull --rebase origin dev` 후 push합니다. `main`에는 `dev → main` PR로만 반영합니다(자세한 흐름은 GIT_WORKFLOW.md).
+
+- [ ] `git pull --rebase origin dev` 후 `pnpm typecheck && pnpm lint && pnpm test` 통과
 - [ ] 수치를 바꿨다면 `docs/GAME_RULES.md` 갱신
 - [ ] 메시지·API를 바꿨다면 `docs/ARCHITECTURE.md` 갱신
 - [ ] 새 에셋이면 `docs/ASSETS.md`에 출처 기록
 - [ ] 비밀값·실제 사진 미포함
-- [ ] Vercel 미리보기 링크에서 직접 눌러봄
+- [ ] push 후 Vercel dev 미리보기에서 직접 눌러봄
 
-## 7. 리뷰 기준 (리뷰어)
+## 7. 리뷰 기준 (dev → main PR 리뷰어)
 
 리뷰는 **30분 안에** 시작한다(해커톤 중). 아래만 확인하고 사소한 취향은 `nit:`로 남긴다.
 
