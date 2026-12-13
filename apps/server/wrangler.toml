@@ -1,0 +1,10 @@
+name = "grooming-server"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+
+[durable_objects]
+bindings = [{ name = "PET_ROOM", class_name = "PetRoom" }]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PetRoom"]

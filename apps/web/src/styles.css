@@ -1,0 +1,48 @@
+:root {
+  --color-bg: #fff6e9;
+  --color-surface: #ffffff;
+  --color-ink: #4a3428;
+  --color-ink-soft: #8a7365;
+  --color-accent: #ff8a65;
+  --color-disabled: #d9cfc6;
+  --radius-card: 16px;
+  --space: 8px;
+  --font-body: 'Pretendard', sans-serif;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+}
+
+.app-shell {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: calc(var(--space) * 3);
+}
+
+.card {
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  padding: calc(var(--space) * 3);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space) * 2);
+}
+
+.preview-canvas {
+  width: 240px;
+  height: 240px;
+  align-self: center;
+}
+
+.actions {
+  display: flex;
+  gap: calc(var(--space) * 2);
+}
+
+.error {
+  color: #fa5252;
+}
