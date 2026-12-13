@@ -1,0 +1,201 @@
+# ARCHITECTURE.md — 시스템 구조와 통신 규약
+
+## 1. 구성
+
+```
+[브라우저]
+  React UI · PixiJS 장면 · Howler · MediaPipe/Canvas(얼굴 가공)
+     │  HTTPS (HTML/JS/에셋)            │  HTTP POST(업로드) · WebSocket(게임)
+     ▼                                   ▼
+[Vercel] groomingonline.site      [Cloudflare Worker] api.groomingonline.site
+                                         │  petId로 라우팅
+                                         ▼
+                                  [Durable Object: PetRoom]  (펫 1마리 = 1개)
+                                    게임 규칙 실행 · SQLite(상태, 기록, 파일)
+```
+
+- **서버 권한 모델:** 클라이언트는 의도만 보내고, 추첨·계산·저장은 PetRoom이 한다.
+- **Durable Object 하나 = 펫 하나.** `env.PET_ROOM.idFromName(petId)`로 찾는다. 같은 펫에 대한 요청은 항상 같은 객체로 가므로 동시성 문제가 없다.
+- **WebSocket Hibernation API**를 써서, 연결이 한가할 때 객체가 메모리에서 내려가도 연결은 유지된다.
+- Supabase나 별도 DB는 쓰지 않는다.
+
+## 2. 기술 스택
+
+| 영역 | 선택 |
+| --- | --- |
+| 프론트 | Vite, React, TypeScript, Zustand |
+| 장면 | PixiJS (스프라이트, tint, 마스크, ColorMatrix 필터), GSAP (컷아웃 트윈) |
+| 사운드 | Howler.js |
+| 얼굴 처리 | MediaPipe Face Detector (P1), react-easy-crop, Canvas → WebP |
+| 서버 | Cloudflare Workers + Durable Objects (SQLite 백엔드), Wrangler |
+| 검증 | zod (메시지·본문 스키마, 서버·클라이언트 공용) |
+| 테스트 | Vitest, `@cloudflare/vitest-pool-workers` |
+
+## 3. 인증 (로그인 없음)
+
+1. `POST /pets` 성공 시 서버가 `petId`(UUID)와 `token`(32바이트 랜덤, base64url)을 발급
+2. 서버는 `token`의 SHA-256 해시만 저장
+3. 클라이언트는 `localStorage['go:pet'] = { petId, token }`
+4. WebSocket 연결 후 첫 메시지 `hello { token }`이 맞아야 이후 메시지를 받는다. 5초 안에 `hello`가 없으면 연결 종료
+5. 브라우저 데이터를 지우면 접근 불가 (복구 코드는 P2)
+
+## 4. HTTP API
+
+Base URL: `https://api.groomingonline.site` (로컬 `http://localhost:8787`)
+CORS 허용 Origin: `https://groomingonline.site`, `https://*.vercel.app`(미리보기), `http://localhost:5173`
+
+| 메서드 | 경로 | 요청 | 응답 |
+| --- | --- | --- | --- |
+| POST | `/pets` | multipart: `name`, `face`(image/webp ≤200KB), `voice`(audio/* ≤1MB, 선택), `consent=true` | 201 `{ petId, token, pet }` |
+| GET | `/pets/:id/face` | - | image/webp, `Cache-Control: public, max-age=31536000, immutable` |
+| GET | `/pets/:id/voice` | - | audio/*, 없으면 404 |
+| DELETE | `/pets/:id` | 헤더 `Authorization: Bearer <token>` | 204, 펫·파일 전부 삭제 |
+| GET | `/pets/:id/ws` | `Upgrade: websocket` | 101 |
+
+## 5. WebSocket 메시지
+
+모든 메시지는 JSON이며 `type`으로 구분한다. 스키마는 `packages/shared/src/messages.ts`(zod).
+
+### 클라이언트 → 서버
+
+| type | 페이로드 | 설명 |
+| --- | --- | --- |
+| `hello` | `{ token }` | 연결 직후 인증 |
+| `act` | `{ action: ActionType, requestId: string }` | 행동 요청. `requestId`는 UUID |
+| `ackSettlement` | `{ day: number }` | 정산 화면 확인 |
+| `seniorChoice` | `{ choice: 'release' \| 'continue' }` | 노년기 선택 |
+| `debug` | `{ cmd: 'skipDays' \| 'setMood' \| 'forceEvent', arg }` | `DEBUG=true` 환경에서만 처리 |
+
+### 서버 → 클라이언트
+
+| type | 페이로드 | 설명 |
+| --- | --- | --- |
+| `state` | `{ pet: Pet }` | 인증 직후, 재연결 시 전체 상태 |
+| `actionResult` | `{ requestId, action, refused: boolean, deltas: Partial<Record<StatKey \| 'stamina', number>>, penaltyEvent?: EventId, pet: Pet }` | 행동 결과 |
+| `settlement` | `{ day, before: Pet, after: Pet, events: EventId[], moodChanged: boolean, stageChanged?: Stage }` | 하루 정산 |
+| `seniorPrompt` | `{}` | 노년기 선택지 표시 |
+| `ending` | `{ kind: 'released' \| 'left', summary: { days, friendship, topAction } }` | 엔딩 |
+| `error` | `{ code: ErrorCode, message: string, requestId?: string }` | 오류 |
+
+### 에러 코드
+
+| code | 의미 |
+| --- | --- |
+| `BAD_MESSAGE` | 스키마 검증 실패 |
+| `UNAUTHORIZED` | `hello` 전 메시지, 토큰 불일치 |
+| `WRONG_SLOT` | 시간 조건 위반 (오후 재우기 등) |
+| `NOT_ENOUGH_STAMINA` | 체력 부족 |
+| `PET_NOT_ACTIVE` | 엔딩 이후 |
+| `SETTLEMENT_PENDING` | 정산 확인 전 행동 요청 |
+| `INTERNAL` | 서버 오류 |
+
+### 신뢰성 규칙
+
+- **멱등성:** 서버는 `action_log.request_id`를 확인해, 처리한 요청이면 저장된 결과를 다시 보낸다.
+- **재연결:** 클라이언트는 끊기면 1s, 2s, 4s … 최대 30s 간격(지터 ±20%)으로 재연결하고, 다시 `hello`를 보낸다. 서버는 `state`로 응답한다.
+- **하트비트:** 클라이언트는 30초마다 `"ping"` 문자열을 보낸다. 서버는 `setWebSocketAutoResponse`로 `"pong"`을 자동 응답한다(객체를 깨우지 않음).
+- **순서:** 서버는 SQLite 저장이 끝난 뒤 응답한다. 클라이언트는 응답을 받은 순서대로 처리한다.
+
+## 6. 데이터 모델
+
+### 6.1 공용 타입 (`packages/shared/src/types.ts`)
+
+```ts
+export type StatKey = 'hunger' | 'happiness' | 'cleanliness' | 'friendship';
+export type Mood = 'happy' | 'angry' | 'annoyed' | 'broken';
+export type Stage = 'infant' | 'growing' | 'mature' | 'senior';
+export type Slot = 'morning' | 'afternoon';
+export type ActionType = 'feed' | 'snack' | 'play' | 'wash' | 'sleep' | 'alone';
+export type ColorTier = 'common' | 'uncommon' | 'rare' | 'legendary';
+export type PetStatus = 'alive' | 'breaking' | 'released' | 'left';
+
+export interface Pet {
+  id: string;
+  name: string;
+  createdAt: number;
+  color: { tier: ColorTier; value: string }; // '#F5E6CC' | 'rainbow' | 'gold'
+  stats: Record<StatKey, number>;
+  stamina: number;
+  mood: Mood;
+  annoyedStreak: number;
+  brokenSettlements: number;
+  day: number;
+  slot: Slot;
+  stage: Stage;
+  status: PetStatus;
+  skipNextSlot: boolean;
+  settlementPending: boolean;
+  hasVoice: boolean;
+}
+```
+
+### 6.2 PetRoom SQLite
+
+```sql
+CREATE TABLE IF NOT EXISTS pet (
+  id TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL,
+  data TEXT NOT NULL              -- Pet JSON
+);
+CREATE TABLE IF NOT EXISTS assets (
+  kind TEXT PRIMARY KEY,          -- 'face' | 'voice'
+  mime TEXT NOT NULL,
+  data BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS daily_log (
+  day INTEGER PRIMARY KEY,
+  before TEXT NOT NULL,
+  after TEXT NOT NULL,
+  events TEXT NOT NULL            -- JSON array
+);
+CREATE TABLE IF NOT EXISTS action_log (
+  request_id TEXT PRIMARY KEY,
+  day INTEGER NOT NULL,
+  slot TEXT NOT NULL,
+  action TEXT NOT NULL,
+  refused INTEGER NOT NULL,
+  result TEXT NOT NULL,           -- actionResult JSON (재전송용)
+  created_at INTEGER NOT NULL
+);
+```
+
+## 7. 환경 변수
+
+| 위치 | 이름 | 예 |
+| --- | --- | --- |
+| `apps/web/.env.local` | `VITE_API_URL` | `http://localhost:8787` |
+| `apps/web/.env.local` | `VITE_DEBUG` | `true` |
+| Vercel (Production) | `VITE_API_URL` | `https://api.groomingonline.site` |
+| `apps/server/.dev.vars` | `DEBUG` | `true` |
+| `wrangler.jsonc` vars | `ALLOWED_ORIGINS` | 쉼표 구분 목록 |
+
+`.env.local`, `.dev.vars`는 커밋하지 않는다. `.env.example`만 커밋한다.
+
+## 8. wrangler 설정 핵심
+
+```jsonc
+// apps/server/wrangler.jsonc
+{
+  "name": "groomingonline-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [{ "name": "PET_ROOM", "class_name": "PetRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PetRoom"] }],
+  "routes": [{ "pattern": "api.groomingonline.site", "custom_domain": true }]
+}
+```
+
+- Durable Object 클래스는 `new_sqlite_classes`로 선언해야 SQLite 백엔드를 쓴다.
+- `custom_domain: true`로 배포하면 Cloudflare가 `api` 서브도메인 DNS를 자동으로 만든다. 루트와 `www`의 Vercel CNAME은 건드리지 않는다.
+
+## 9. 무료 한도 (Cloudflare Workers Free 기준)
+
+| 항목 | 한도 |
+| --- | --- |
+| Durable Object 요청 (WebSocket 메시지 포함) | 하루 100,000 |
+| 계정 전체 저장 용량 | 5GB |
+| 객체 하나 저장 용량 | 1GB |
+
+한도를 넘으면 해당 작업이 오류로 실패한다(과금되지 않음). 펫 하나는 약 1MB 이하를 쓴다.
