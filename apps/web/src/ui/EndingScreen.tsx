@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import type { EndingKind, EndingSummary, PetColor, Stage } from '@grooming/shared';
 import { sound } from '../audio/sound.js';
 import { createEndingStage, type EndingStage } from '../scene/ending/EndingStage.js';
@@ -39,7 +39,15 @@ export function EndingScreen(props: EndingScreenProps): React.ReactElement {
   const reducedMotion = usePrefersReducedMotion();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<EndingStage | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const revealRef = useRef<HTMLDivElement | null>(null);
+  const titleId = useId();
   const { tier, value } = pet.color;
+
+  // 엔딩이 열리면 초점을 엔딩 안으로, 연출이 끝나 건너뛰기 버튼이 사라지면 편지·추억 카드로 옮긴다
+  useEffect(() => {
+    (phase === 'scene' ? rootRef : revealRef).current?.focus();
+  }, [phase]);
 
   // 색은 원시값으로 의존해, 부모가 같은 펫으로 다시 렌더해도 연출이 처음부터 다시 돌지 않게 한다
   useEffect(() => {
@@ -72,8 +80,18 @@ export function EndingScreen(props: EndingScreenProps): React.ReactElement {
       : `${withJosa(pet.name, '이', '가')} 들판으로 걸어가는 장면`;
 
   return (
-    <div className={`ending ending--${kind}`}>
-      <h2 className="ending__title">{endingTitle(kind, pet.name)}</h2>
+    // 게임 화면을 덮는 마지막 화면이라 모달 대화상자로 둔다(뒤의 게임 화면은 보조기기에서 가려진다)
+    <div
+      ref={rootRef}
+      className={`ending ending--${kind}`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      tabIndex={-1}
+    >
+      <h2 id={titleId} className="ending__title">
+        {endingTitle(kind, pet.name)}
+      </h2>
 
       <div className="ending__stage">
         <canvas
@@ -94,7 +112,7 @@ export function EndingScreen(props: EndingScreenProps): React.ReactElement {
       </div>
 
       {phase === 'reveal' && (
-        <div className="ending__reveal">
+        <div ref={revealRef} className="ending__reveal" tabIndex={-1}>
           {kind === 'left' ? (
             <LeaveLetter name={pet.name} summary={summary} />
           ) : (

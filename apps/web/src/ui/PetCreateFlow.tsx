@@ -162,6 +162,7 @@ export function PetCreateFlow({
           <h2>1/3. 캐릭터 이름</h2>
           <input
             type="text"
+            aria-label="캐릭터 이름"
             value={name}
             maxLength={BALANCE.petName.maxLength}
             placeholder="이름을 입력하세요 (1~10자)"
@@ -181,6 +182,7 @@ export function PetCreateFlow({
           <h2>2/3. 얼굴 사진</h2>
           <input
             type="file"
+            aria-label="얼굴 사진 고르기"
             accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
             onChange={handlePhotoChange}
           />
@@ -212,7 +214,12 @@ export function PetCreateFlow({
       {step === 'voice' && (
         <section className="card" aria-label="3단계 울음소리 선택">
           <h2>3/3. 울음소리 (선택)</h2>
-          <input type="file" accept="audio/*" onChange={handleVoiceChange} />
+          <input
+            type="file"
+            aria-label="울음소리 파일 고르기"
+            accept="audio/*"
+            onChange={handleVoiceChange}
+          />
           {voicePreviewUrl && <audio controls src={voicePreviewUrl} />}
           <div className="actions">
             <button type="button" className="btn alt" onClick={() => setStep('photo')}>
