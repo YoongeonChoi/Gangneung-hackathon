@@ -21,12 +21,12 @@
 
 ### 2.1 랜덤 색 (능력 효과 없음, 서버 추첨)
 
-| 등급 `ColorTier` | 확률 | 색 |
-| --- | --- | --- |
-| `common` | 70% | 크림, 회갈색, 연분홍, 하늘색 |
-| `uncommon` | 22% | 민트, 라벤더, 살구 |
-| `rare` | 7% | 먹색, 알비노 흰색 |
-| `legendary` | 1% | 무지개, 황금 |
+| 등급 `ColorTier` | 확률 | 색 | 값 (`BALANCE.colorTiers`, 메인페이지와 같음) |
+| --- | --- | --- | --- |
+| `common` | 70% | 크림, 회갈색, 연분홍, 하늘색 | `#F5E6CC` `#C9B8A6` `#FFD3DC` `#BFE3FF` |
+| `uncommon` | 22% | 민트, 라벤더, 살구 | `#BDEBD0` `#D6C8F5` `#FFCBA8` |
+| `rare` | 7% | 먹색, 알비노 흰색 | `#5A4F4A` `#FFFFFF` |
+| `legendary` | 1% | 무지개, 황금 | `rainbow` `gold` (화면에서 그라데이션) |
 
 ### 2.2 초기 능력치 (서버 추첨, 균등 분포 정수)
 
@@ -157,13 +157,21 @@ moodScore = 0.35*hunger + 0.30*happiness + 0.20*cleanliness + 0.15*friendship
 
 ## 9. balance.ts 기준 형태
 
+실제 `packages/shared/src/balance.ts`의 규칙 부분이다(사진·음원 업로드 제한은 생략). 키 이름은 코드가 기준이다.
+
 ```ts
 export const BALANCE = {
   initialStats: {
     hunger: [50, 80], happiness: [50, 80], cleanliness: [50, 80], friendship: [10, 40],
+    stamina: 100,
   },
-  initialStamina: 100,
-  colorTierWeights: { common: 70, uncommon: 22, rare: 7, legendary: 1 },
+  colorTiers: [
+    { tier: 'common', weight: 70, values: ['#F5E6CC', '#C9B8A6', '#FFD3DC', '#BFE3FF'] },
+    { tier: 'uncommon', weight: 22, values: ['#BDEBD0', '#D6C8F5', '#FFCBA8'] },
+    { tier: 'rare', weight: 7, values: ['#5A4F4A', '#FFFFFF'] },
+    { tier: 'legendary', weight: 1, values: ['rainbow', 'gold'] },
+  ],
+  moodWeights: { hunger: 0.35, happiness: 0.3, cleanliness: 0.2, friendship: 0.15 },
   dailyDecay: { hunger: 20, happiness: 8, cleanliness: 8, friendship: 0 },
   actions: {
     feed:  { slots: ['morning', 'afternoon'], stamina: -5,  delta: { hunger: 30, friendship: 3 } },
@@ -175,17 +183,29 @@ export const BALANCE = {
     alone: { slots: ['morning', 'afternoon'], stamina: 0,   delta: { happiness: 25 } },
   },
   mood: {
-    weights: { hunger: 0.35, happiness: 0.3, cleanliness: 0.2, friendship: 0.15 },
-    happyAtLeast: 60,
+    happyMin: 60,
     annoyedBelow: 40,
     refuseChance: { happy: 0, angry: 0.25, annoyed: 0.5, broken: 1 },
     annoyedPenaltyChance: 0.3,
     brokenAfterAnnoyedSettlements: 3,
     leaveAfterBrokenSettlements: 3,
   },
-  stages: { infantUntil: 20, growingUntil: 60, matureUntil: 90 },
+  penaltyEvents: {
+    spillBowl: { hunger: -15 }, mudRoll: { cleanliness: -25 },
+    chewFurniture: { happiness: -10, friendship: -5 }, cryAllNight: { stamina: -20 },
+    escapePen: { skipNextSlot: true },
+  },
   growthEventChance: 0.15,
+  growthEventGoodChance: 0.5,
+  growthEvents: {
+    good: { contestWin: { happiness: 30, friendship: 10 }, snackStash: { hunger: 40 },
+            sunNap: { stamina: 40 }, lapSleep: { friendship: 15 } },
+    bad:  { cold: { stamina: -40 }, shedding: { cleanliness: -40 },
+            catFight: { happiness: -30 }, lost: { friendship: -15, hunger: -20 } },
+  },
+  stages: { infantUntil: 20, growingUntil: 60, matureUntil: 90 },
   seniorPromptEvery: 20,
+  statRange: { min: 0, max: 100 },
 } as const;
 ```
 
