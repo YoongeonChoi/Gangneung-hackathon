@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BALANCE, type Pet } from '@grooming/shared';
-import { renderFaceCompositePreview } from '../scene/faceComposite.js';
+import { BALANCE, type Pet, type PetColor } from '@grooming/shared';
+import { PetFigure } from '../scene/PetFigure.js';
 import {
   getAudioDurationSec,
   validateVoiceFileClient,
@@ -12,12 +12,32 @@ import { createPet } from '../net/petApi.js';
 
 type Step = 'name' | 'photo' | 'voice' | 'confirm' | 'done';
 
+/** 몸 색은 서버가 뽑으므로, 미리보기는 가장 흔한 첫 색(크림)으로 메인 화면 캐릭터에 얼굴을 얹어 보여 준다 */
+const PREVIEW_COLOR: PetColor = {
+  tier: 'common',
+  value: BALANCE.colorTiers[0]?.values[0] ?? 'rainbow',
+};
+
+function FacePreview({ faceUrl }: { faceUrl: string }): React.ReactElement {
+  return (
+    <div className="pet-preview" role="img" aria-label="얼굴을 얹은 캐릭터 미리보기">
+      <PetFigure key={faceUrl} color={PREVIEW_COLOR} faceUrl={faceUrl} />
+    </div>
+  );
+}
+
 export interface PetCreateFlowProps {
   apiBaseUrl?: string;
   onCreated?: (pet: Pet) => void;
+  /** 생성 완료 화면의 "키우러 가기" */
+  onStart?: () => void;
 }
 
-export function PetCreateFlow({ apiBaseUrl, onCreated }: PetCreateFlowProps): React.ReactElement {
+export function PetCreateFlow({
+  apiBaseUrl,
+  onCreated,
+  onStart,
+}: PetCreateFlowProps): React.ReactElement {
   const [step, setStep] = useState<Step>('name');
   const [name, setName] = useState('');
   const [faceBlob, setFaceBlob] = useState<Blob | null>(null);
@@ -29,8 +49,6 @@ export function PetCreateFlow({ apiBaseUrl, onCreated }: PetCreateFlowProps): Re
   const [submitting, setSubmitting] = useState(false);
   const [createdPet, setCreatedPet] = useState<Pet | null>(null);
 
-  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const confirmCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const photoRequestIdRef = useRef(0);
 
   useEffect(() => {
@@ -44,19 +62,6 @@ export function PetCreateFlow({ apiBaseUrl, onCreated }: PetCreateFlowProps): Re
       if (voicePreviewUrl) URL.revokeObjectURL(voicePreviewUrl);
     };
   }, [voicePreviewUrl]);
-
-  useEffect(() => {
-    if (!facePreviewUrl) return;
-    const targetCanvas =
-      step === 'photo' ? previewCanvasRef.current : step === 'confirm' ? confirmCanvasRef.current : null;
-    if (!targetCanvas) return;
-
-    const img = new Image();
-    img.onload = () => {
-      renderFaceCompositePreview({ canvas: targetCanvas, faceImage: img });
-    };
-    img.src = facePreviewUrl;
-  }, [facePreviewUrl, step]);
 
   const trimmedName = name.trim();
   const isNameValid =
@@ -165,7 +170,7 @@ export function PetCreateFlow({ apiBaseUrl, onCreated }: PetCreateFlowProps): Re
           <p className="counter">
             {trimmedName.length} / {BALANCE.petName.maxLength}
           </p>
-          <button type="button" disabled={!isNameValid} onClick={() => setStep('photo')}>
+          <button type="button" className="btn" disabled={!isNameValid} onClick={() => setStep('photo')}>
             다음
           </button>
         </section>
@@ -179,7 +184,7 @@ export function PetCreateFlow({ apiBaseUrl, onCreated }: PetCreateFlowProps): Re
             accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
             onChange={handlePhotoChange}
           />
-          {facePreviewUrl && <canvas ref={previewCanvasRef} className="preview-canvas" />}
+          {facePreviewUrl && <FacePreview faceUrl={facePreviewUrl} />}
           <label className="consent">
             <input
               type="checkbox"
@@ -189,11 +194,12 @@ export function PetCreateFlow({ apiBaseUrl, onCreated }: PetCreateFlowProps): Re
             사진 사용에 동의합니다 (필수)
           </label>
           <div className="actions">
-            <button type="button" onClick={() => setStep('name')}>
+            <button type="button" className="btn alt" onClick={() => setStep('name')}>
               이전
             </button>
             <button
               type="button"
+              className="btn"
               disabled={!faceBlob || !consent}
               onClick={() => setStep('voice')}
             >
@@ -209,10 +215,10 @@ export function PetCreateFlow({ apiBaseUrl, onCreated }: PetCreateFlowProps): Re
           <input type="file" accept="audio/*" onChange={handleVoiceChange} />
           {voicePreviewUrl && <audio controls src={voicePreviewUrl} />}
           <div className="actions">
-            <button type="button" onClick={() => setStep('photo')}>
+            <button type="button" className="btn alt" onClick={() => setStep('photo')}>
               이전
             </button>
-            <button type="button" onClick={() => setStep('confirm')}>
+            <button type="button" className="btn" onClick={() => setStep('confirm')}>
               {voiceFile ? '다음' : '건너뛰기'}
             </button>
           </div>
@@ -223,16 +229,16 @@ export function PetCreateFlow({ apiBaseUrl, onCreated }: PetCreateFlowProps): Re
         <section className="card" aria-label="입력 정보 확인">
           <h2>입력 정보 확인</h2>
           <p>이름: {trimmedName}</p>
-          {facePreviewUrl && <canvas ref={confirmCanvasRef} className="preview-canvas" />}
+          {facePreviewUrl && <FacePreview faceUrl={facePreviewUrl} />}
           <p>
             울음소리: {voiceFile ? voiceFile.name : '게임 기본 울음소리'}
           </p>
           {voicePreviewUrl && <audio controls src={voicePreviewUrl} />}
           <div className="actions">
-            <button type="button" disabled={submitting} onClick={() => setStep('name')}>
+            <button type="button" className="btn alt" disabled={submitting} onClick={() => setStep('name')}>
               수정하기
             </button>
-            <button type="button" disabled={submitting} onClick={handleConfirmCreate}>
+            <button type="button" className="btn" disabled={submitting} onClick={handleConfirmCreate}>
               {submitting ? '생성 중...' : '확인'}
             </button>
           </div>
@@ -244,6 +250,11 @@ export function PetCreateFlow({ apiBaseUrl, onCreated }: PetCreateFlowProps): Re
           <h2>{createdPet.name} 탄생!</h2>
           <p>색상 등급: {createdPet.color.tier}</p>
           <p>배고픔: {createdPet.stats.hunger} / 행복도: {createdPet.stats.happiness}</p>
+          {onStart && (
+            <button type="button" className="btn" onClick={onStart}>
+              키우러 가기
+            </button>
+          )}
         </section>
       )}
 

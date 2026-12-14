@@ -1,5 +1,5 @@
 import { BALANCE, createPetFieldsSchema } from '@grooming/shared';
-import { generateToken, hashToken } from './auth.js';
+import { generateToken, hashToken, parseBearerToken } from './auth.js';
 import { PetRoom } from './PetRoom.js';
 import { UploadValidationError, validateFaceFile, validateVoiceFile } from './validation.js';
 
@@ -8,6 +8,8 @@ export { PetRoom };
 export interface Env {
   PET_ROOM: DurableObjectNamespace<PetRoom>;
   ALLOWED_ORIGINS?: string;
+  /** 'true'면 WebSocket debug 명령을 처리한다. 로컬 .dev.vars에서만 켠다 */
+  DEBUG?: string;
 }
 
 const DEFAULT_ALLOWED_ORIGINS = ['https://groomingonline.site', 'http://localhost:5173'];
@@ -93,6 +95,24 @@ async function handleCreatePet(request: Request, env: Env): Promise<Response> {
   }
 }
 
+async function handleDeletePet(request: Request, env: Env, petId: string): Promise<Response> {
+  const token = parseBearerToken(request.headers.get('Authorization'));
+  if (!token) {
+    return Response.json({ error: '인증 토큰이 필요합니다.' }, { status: 401 });
+  }
+
+  const stub = env.PET_ROOM.get(env.PET_ROOM.idFromName(petId));
+  const result = await stub.deletePet(await hashToken(token));
+  switch (result) {
+    case 'deleted':
+      return new Response(null, { status: 204 });
+    case 'unauthorized':
+      return Response.json({ error: '토큰이 일치하지 않습니다.' }, { status: 401 });
+    case 'notFound':
+      return Response.json({ error: '펫을 찾을 수 없습니다.' }, { status: 404 });
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const origin = request.headers.get('Origin');
@@ -103,9 +123,35 @@ export default {
 
     const url = new URL(request.url);
 
+    // WebSocket은 CORS 대상이 아니므로 응답을 감싸지 않는다(감싸면 webSocket이 빠진다)
+    const wsMatch = url.pathname.match(/^\/pets\/([^/]+)\/ws$/);
+    if (request.method === 'GET' && wsMatch) {
+      const petId = wsMatch[1];
+      if (!petId || !UUID_RE.test(petId)) {
+        return new Response('Not Found', { status: 404 });
+      }
+      if (origin && !isAllowedOrigin(origin, env)) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+        return new Response('Expected WebSocket', { status: 426 });
+      }
+      const stub = env.PET_ROOM.get(env.PET_ROOM.idFromName(petId));
+      return stub.fetch(request);
+    }
+
     if (request.method === 'POST' && url.pathname === '/pets') {
       const res = await handleCreatePet(request, env);
       return withCors(res, origin, env);
+    }
+
+    const petMatch = url.pathname.match(/^\/pets\/([^/]+)$/);
+    if (request.method === 'DELETE' && petMatch) {
+      const petId = petMatch[1];
+      if (!petId || !UUID_RE.test(petId)) {
+        return withCors(new Response('Not Found', { status: 404 }), origin, env);
+      }
+      return withCors(await handleDeletePet(request, env, petId), origin, env);
     }
 
     const assetMatch = url.pathname.match(/^\/pets\/([^/]+)\/(face|voice)$/);

@@ -1,4 +1,4 @@
-import type { Pet } from '@grooming/shared';
+import { petCredentialsSchema, type Pet, type PetCredentials } from '@grooming/shared';
 
 export interface CreatePetRequest {
   name: string;
@@ -22,6 +22,79 @@ function getDefaultApiBaseUrl(): string {
 
 export function savePetCredentials(petId: string, token: string): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ petId, token }));
+}
+
+type CredentialStorage = Pick<Storage, 'getItem' | 'removeItem'>;
+
+/** localStorage['go:pet']을 읽어 검증한다. 없거나 형식이 틀리면 null */
+export function loadPetCredentials(
+  storage: CredentialStorage = localStorage,
+): PetCredentials | null {
+  const raw = storage.getItem(STORAGE_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = petCredentialsSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPetCredentials(storage: CredentialStorage = localStorage): void {
+  storage.removeItem(STORAGE_KEY);
+}
+
+export function getPetFaceUrl(petId: string, baseUrl = getDefaultApiBaseUrl()): string {
+  return `${baseUrl}/pets/${encodeURIComponent(petId)}/face`;
+}
+
+/** WebSocket 주소. http → ws, https → wss */
+export function getPetSocketUrl(petId: string, baseUrl = getDefaultApiBaseUrl()): string {
+  const url = new URL(`${baseUrl}/pets/${encodeURIComponent(petId)}/ws`);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url.toString();
+}
+
+export function getPetVoiceUrl(petId: string, baseUrl = getDefaultApiBaseUrl()): string {
+  return `${baseUrl}/pets/${encodeURIComponent(petId)}/voice`;
+}
+
+/** 서버에서 펫·사진·기록을 지운다. 이미 없으면(404) 지워진 것으로 본다 */
+export async function deletePet(
+  credentials: PetCredentials,
+  baseUrl = getDefaultApiBaseUrl(),
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const res = await fetchImpl(`${baseUrl}/pets/${encodeURIComponent(credentials.petId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${credentials.token}` },
+  });
+  if (res.ok || res.status === 404) return;
+
+  let message = `기록을 지우지 못했습니다. (HTTP ${res.status})`;
+  try {
+    const body = (await res.json()) as { error?: unknown };
+    if (typeof body.error === 'string') message = body.error;
+  } catch {
+    // 본문이 JSON이 아니면 기본 문구를 쓴다
+  }
+  throw new Error(message);
+}
+
+export interface RestartOptions {
+  storage?: CredentialStorage;
+  baseUrl?: string;
+  fetchImpl?: typeof fetch;
+}
+
+/** 엔딩 후 "새로 키우기": 서버 데이터를 지운 뒤에만 로컬 접근 정보를 비운다 */
+export async function restartAfterEnding(options: RestartOptions = {}): Promise<void> {
+  const storage = options.storage ?? localStorage;
+  const credentials = loadPetCredentials(storage);
+  if (credentials) {
+    await deletePet(credentials, options.baseUrl, options.fetchImpl);
+  }
+  clearPetCredentials(storage);
 }
 
 export async function createPet(
