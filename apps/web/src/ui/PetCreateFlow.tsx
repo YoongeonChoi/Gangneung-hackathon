@@ -8,7 +8,7 @@ import {
 import { detectFaceCrop } from '../media/faceDetector.js';
 import { convertHeicIfNeeded, imageLoadErrorMessage } from '../media/heicConverter.js';
 import { cropAndEncodeFaceWebp, validateRawImageFile } from '../media/imageProcessor.js';
-import { createPet } from '../net/petApi.js';
+import { clearPetCredentials, createPet, deletePet, loadPetCredentials } from '../net/petApi.js';
 
 type Step = 'name' | 'photo' | 'voice' | 'confirm' | 'done';
 
@@ -50,6 +50,15 @@ export function PetCreateFlow({
   const [createdPet, setCreatedPet] = useState<Pet | null>(null);
 
   const photoRequestIdRef = useRef(0);
+  // 만드는 중에 F1로 처음으로 돌아가면 이 화면이 사라진다. 그 뒤에 생긴 펫은 지워야 한다
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -145,6 +154,12 @@ export function PetCreateFlow({
         { name: trimmedName, face: faceBlob, voice: voiceFile, consent },
         apiBaseUrl,
       );
+      if (!mountedRef.current) {
+        // 사진이 서버에 남지 않게 지우고, 이 기기에 저장된 접근 정보도 이 펫 것이면 비운다
+        void deletePet({ petId: res.petId, token: res.token }, apiBaseUrl).catch(() => undefined);
+        if (loadPetCredentials()?.petId === res.petId) clearPetCredentials();
+        return;
+      }
       setCreatedPet(res.pet);
       setStep('done');
       onCreated?.(res.pet);

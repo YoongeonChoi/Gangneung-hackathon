@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   deletePet,
   getPetSocketUrl,
+  deleteSavedPet,
   loadPetCredentials,
   resolveApiBaseUrl,
-  restartAfterEnding,
 } from './petApi.js';
 
 const PET_ID = '6f1c2b1e-8a4d-4c1e-9f7a-2d3b4c5d6e7f';
@@ -90,23 +90,33 @@ describe('deletePet', () => {
   });
 });
 
-describe('restartAfterEnding', () => {
+describe('deleteSavedPet', () => {
   it('서버 삭제가 성공해야 localStorage를 비운다', async () => {
     const storage = memoryStorage({ 'go:pet': JSON.stringify({ petId: PET_ID, token: 't' }) });
     await expect(
-      restartAfterEnding({ storage, baseUrl: BASE, fetchImpl: fakeFetch(500) }),
+      deleteSavedPet({ storage, baseUrl: BASE, fetchImpl: fakeFetch(500) }),
     ).rejects.toThrow();
     expect(storage.data.has('go:pet')).toBe(true);
 
-    await restartAfterEnding({ storage, baseUrl: BASE, fetchImpl: fakeFetch(204) });
+    await deleteSavedPet({ storage, baseUrl: BASE, fetchImpl: fakeFetch(204) });
     expect(storage.data.has('go:pet')).toBe(false);
   });
 
   it('접근 정보가 없거나 깨져 있으면 요청 없이 비우기만 한다', async () => {
     const fetchSpy = fakeFetch(204);
     const storage = memoryStorage({ 'go:pet': 'garbage' });
-    await restartAfterEnding({ storage, baseUrl: BASE, fetchImpl: fetchSpy });
+    await deleteSavedPet({ storage, baseUrl: BASE, fetchImpl: fetchSpy });
     expect(fetchSpy).not.toHaveBeenCalled();
+    expect(storage.data.has('go:pet')).toBe(false);
+  });
+
+  it('토큰이 맞지 않으면(401) 이 기기로는 지울 수 없으니 접근 정보만 비운다', async () => {
+    const storage = memoryStorage({ 'go:pet': JSON.stringify({ petId: PET_ID, token: 't' }) });
+    await deleteSavedPet({
+      storage,
+      baseUrl: BASE,
+      fetchImpl: fakeFetch(401, { error: '토큰 불일치' }),
+    });
     expect(storage.data.has('go:pet')).toBe(false);
   });
 });
