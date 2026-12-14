@@ -199,11 +199,28 @@ describe('행동', () => {
     expect(store.getState().toast?.text).toBe('정산을 먼저 확인해 주세요');
   });
 
-  it('UNAUTHORIZED면 연결을 닫힌 것으로 둔다', async () => {
+  it('UNAUTHORIZED면 연결을 닫힌 것으로 두고 이유를 남긴다', async () => {
     const { store, controller } = setup();
+    expect(store.getState().blockedBy).toBeNull();
     await controller.receive({ type: 'error', code: 'UNAUTHORIZED', message: '' });
     expect(store.getState().connection).toBe('closed');
+    expect(store.getState().blockedBy).toBe('UNAUTHORIZED');
     expect(store.getState().toast?.text).toBe('접속 정보가 맞지 않아요');
+  });
+
+  it('PET_NOT_FOUND면 연결을 닫힌 것으로 두고 이유를 남긴다', async () => {
+    const { store, controller } = setup();
+    await controller.receive({ type: 'state', pet: makePet() });
+    await controller.receive({ type: 'error', code: 'PET_NOT_FOUND', message: '' });
+    expect(store.getState().connection).toBe('closed');
+    expect(store.getState().blockedBy).toBe('PET_NOT_FOUND');
+  });
+
+  it('직접 연결을 닫으면(closed) 막힌 이유는 남지 않는다', () => {
+    const { store, controller } = setup();
+    controller.setConnection('closed');
+    expect(store.getState().connection).toBe('closed');
+    expect(store.getState().blockedBy).toBeNull();
   });
 });
 

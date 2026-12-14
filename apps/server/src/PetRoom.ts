@@ -6,6 +6,7 @@ import {
   parseClientMessage,
   rollPet,
   type ClientMessage,
+  type ConnectionEndingErrorCode,
   type Pet,
   type ServerMessage,
 } from '@grooming/shared';
@@ -46,6 +47,21 @@ interface SocketAttachment {
 function readAttachment(ws: WebSocket): SocketAttachment {
   const value = ws.deserializeAttachment() as SocketAttachment | null;
   return value ?? { authed: false, connectedAt: 0 };
+}
+
+/** 연결을 끝내는 오류(CONNECTION_ENDING_ERROR_CODES)를 보내고 닫는다. 클라이언트는 다시 연결하지 않는다 */
+function endConnection(
+  ws: WebSocket,
+  code: ConnectionEndingErrorCode,
+  closeCode: number,
+  reason: string,
+): void {
+  sendAll(ws, [errorMessage(code)]);
+  try {
+    ws.close(closeCode, reason);
+  } catch {
+    // 이미 닫히는 중인 연결
+  }
 }
 
 function sendAll(ws: WebSocket, messages: ServerMessage[]): void {
@@ -160,8 +176,9 @@ export class PetRoom extends DurableObject<Env> {
     if (storedHash === null) return 'notFound';
     if (!timingSafeEqual(storedHash, tokenHash)) return 'unauthorized';
 
+    // 열려 있는 다른 기기·탭이 재연결을 반복하지 않도록 이유를 먼저 보낸다
     for (const ws of this.ctx.getWebSockets()) {
-      ws.close(WS_CLOSE_NORMAL, 'pet deleted');
+      endConnection(ws, 'PET_NOT_FOUND', WS_CLOSE_NORMAL, 'pet deleted');
     }
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
@@ -203,7 +220,7 @@ export class PetRoom extends DurableObject<Env> {
     }
     const store = this.store();
     if (!store.hasPetTable() || !store.loadPet()) {
-      return new Response('Not Found', { status: 404 });
+      return this.rejectMissingPet();
     }
     this.ensureSchema();
 
@@ -214,6 +231,19 @@ export class PetRoom extends DurableObject<Env> {
     server.serializeAttachment({ authed: false, connectedAt } satisfies SocketAttachment);
     await this.scheduleHelloDeadline(connectedAt + HELLO_TIMEOUT_MS);
 
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /**
+   * 없는 펫(지워졌거나 만든 적 없음). 핸드셰이크를 404로 끊으면 브라우저는 일반 끊김과
+   * 구별하지 못해 재연결만 반복한다. 그래서 연결을 받아 PET_NOT_FOUND를 보내고 바로 닫는다.
+   * 저장소·알람에는 아무것도 쓰지 않는다.
+   */
+  private rejectMissingPet(): Response {
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+    this.ctx.acceptWebSocket(server);
+    endConnection(server, 'PET_NOT_FOUND', WS_CLOSE_NORMAL, 'pet not found');
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -280,9 +310,13 @@ export class PetRoom extends DurableObject<Env> {
     const tokenHash = await hashToken(token);
     const store = this.store();
     const storedHash = store.hasPetTable() ? store.loadTokenHash() : null;
-    if (storedHash === null || !timingSafeEqual(storedHash, tokenHash)) {
-      sendAll(ws, [errorMessage('UNAUTHORIZED')]);
-      ws.close(WS_CLOSE_POLICY, 'unauthorized');
+    if (storedHash === null) {
+      // 연결한 뒤 hello 전에 펫이 지워진 경우
+      endConnection(ws, 'PET_NOT_FOUND', WS_CLOSE_NORMAL, 'pet not found');
+      return;
+    }
+    if (!timingSafeEqual(storedHash, tokenHash)) {
+      endConnection(ws, 'UNAUTHORIZED', WS_CLOSE_POLICY, 'unauthorized');
       return;
     }
     ws.serializeAttachment({

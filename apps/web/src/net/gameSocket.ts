@@ -1,6 +1,7 @@
 import {
   HEARTBEAT_PING,
   HEARTBEAT_PONG,
+  isConnectionEndingError,
   parseServerMessage,
   type ClientMessage,
   type ServerMessage,
@@ -66,7 +67,8 @@ export function reconnectDelay(attempt: number, random: () => number = Math.rand
 
 /**
  * 게임 WebSocket. 열리면 hello를 보내고, 끊기면 지수 백오프로 다시 연결한다.
- * 받은 문자열은 공용 스키마로 검사해 통과한 메시지만 넘긴다. 토큰이 틀리면(UNAUTHORIZED) 멈춘다.
+ * 받은 문자열은 공용 스키마로 검사해 통과한 메시지만 넘긴다. 연결을 끝내는 오류
+ * (토큰 불일치 UNAUTHORIZED, 지워진 펫 PET_NOT_FOUND)를 받으면 다시 연결하지 않는다.
  */
 export class GameSocket {
   private socket: WebSocketLike | null = null;
@@ -130,7 +132,7 @@ export class GameSocket {
         this.attempt = 0;
         this.options.onStatus('open');
       }
-      if (message.type === 'error' && message.code === 'UNAUTHORIZED') {
+      if (message.type === 'error' && isConnectionEndingError(message.code)) {
         this.stopped = true;
       }
       this.options.onMessage(message);

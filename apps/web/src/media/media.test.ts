@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { getCenterSquareCrop } from './faceDetector.js';
-import { isHeicFile } from './heicConverter.js';
+import {
+  HEIC_UNSUPPORTED_MESSAGE,
+  convertHeicIfNeeded,
+  imageLoadErrorMessage,
+  isHeicFile,
+} from './heicConverter.js';
 import { validateRawImageFile } from './imageProcessor.js';
 import { validateVoiceFileClient } from './audioValidator.js';
 
@@ -9,6 +14,20 @@ describe('media & P1 helpers', () => {
     expect(isHeicFile(new File(['a'], 'photo.heic', { type: '' }))).toBe(true);
     expect(isHeicFile(new File(['a'], 'photo.jpg', { type: 'image/heic' }))).toBe(true);
     expect(isHeicFile(new File(['a'], 'photo.png', { type: 'image/png' }))).toBe(false);
+  });
+
+  it('변환기가 없으면 HEIC를 그대로 넘겨 브라우저가 직접 읽게 한다 (Safari)', async () => {
+    const heic = new File(['a'], 'photo.heic', { type: 'image/heic' });
+    await expect(convertHeicIfNeeded(heic)).resolves.toBe(heic);
+  });
+
+  it('사진을 열지 못하면 HEIC는 형식 안내, 나머지는 일반 안내를 보인다', () => {
+    expect(imageLoadErrorMessage(new File(['a'], 'photo.HEIC', { type: '' }))).toBe(
+      HEIC_UNSUPPORTED_MESSAGE,
+    );
+    expect(imageLoadErrorMessage(new File(['a'], 'a.png', { type: 'image/png' }))).toBe(
+      '이미지를 불러올 수 없습니다.',
+    );
   });
 
   it('중앙 정사각형 크롭 좌표를 계산한다', () => {

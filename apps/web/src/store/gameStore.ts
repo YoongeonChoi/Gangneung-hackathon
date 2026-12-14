@@ -1,8 +1,10 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
   ERROR_MESSAGES,
+  isConnectionEndingError,
   type ActionType,
   type ClientMessage,
+  type ConnectionEndingErrorCode,
   type EndingMessage,
   type Pet,
   type SeniorChoice,
@@ -43,6 +45,8 @@ export interface GameState {
   seniorSending: boolean;
   /** 마지막 오류 문구 (노년기 창 안에 보여준다) */
   lastError: string | null;
+  /** 서버가 연결을 끝낸 이유. 있으면 "새로 키우기" 창을 띄운다 (직접 닫은 경우는 null) */
+  blockedBy: ConnectionEndingErrorCode | null;
 }
 
 export type GameStore = StoreApi<GameState>;
@@ -59,6 +63,7 @@ export function createGameStore(): GameStore {
     ending: null,
     seniorSending: false,
     lastError: null,
+    blockedBy: null,
   }));
 }
 
@@ -190,7 +195,9 @@ export function createGameController(store: GameStore, deps: GameControllerDeps)
           busy: false,
           seniorSending: false,
           lastError: message.message || ERROR_MESSAGES[message.code],
-          ...(message.code === 'UNAUTHORIZED' ? { connection: 'closed' as const } : {}),
+          ...(isConnectionEndingError(message.code)
+            ? { connection: 'closed' as const, blockedBy: message.code }
+            : {}),
         });
         showToast(message.message || ERROR_MESSAGES[message.code]);
         return;

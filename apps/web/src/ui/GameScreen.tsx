@@ -4,6 +4,7 @@ import {
   BALANCE,
   ERROR_MESSAGES,
   type ActionType,
+  type ConnectionEndingErrorCode,
   type Pet,
   type SettlementMessage,
 } from '@grooming/shared';
@@ -23,6 +24,7 @@ import {
   ACTION_ICONS,
   ACTION_LABELS,
   ACTION_ORDER,
+  CONNECTION_ENDED_TEXT,
   CONNECTION_LABELS,
   EVENT_NAMES,
   GAUGE_ORDER,
@@ -51,7 +53,7 @@ export interface GameScreenProps {
   session: GameSession;
   /** 엔딩 뒤 "새로 키우기": 서버 데이터 삭제 → 생성 화면. 실패하면 throw */
   onRestart: () => Promise<void>;
-  /** 접속 정보가 틀릴 때: 이 기기의 접속 정보만 지우고 생성 화면으로 */
+  /** 접속 정보가 틀리거나 펫이 지워졌을 때: 이 기기의 접속 정보만 지우고 생성 화면으로 */
   onForget: () => void;
 }
 
@@ -67,6 +69,7 @@ export function GameScreen({ session, onRestart, onForget }: GameScreenProps): R
   const ending = useStore(store, (s) => s.ending);
   const seniorSending = useStore(store, (s) => s.seniorSending);
   const lastError = useStore(store, (s) => s.lastError);
+  const blockedBy = useStore(store, (s) => s.blockedBy);
   const locked = useStore(store, selectActionsLocked);
   const seniorOpen = useStore(store, selectSeniorPromptOpen);
   const endingVisible = useStore(store, selectEndingVisible);
@@ -78,15 +81,18 @@ export function GameScreen({ session, onRestart, onForget }: GameScreenProps): R
     return () => session.stop();
   }, [session]);
 
-  const unauthorized = connection === 'closed' && <UnauthorizedModal onForget={onForget} />;
+  const connectionEnded = blockedBy && (
+    <ConnectionEndedModal reason={blockedBy} onForget={onForget} />
+  );
 
   if (!shown) {
     return (
       <main className="screen screen--center">
         <p className="loading" role="status">
-          {CONNECTION_LABELS[connection]}…
+          {CONNECTION_LABELS[connection]}
+          {connection === 'closed' ? '' : '…'}
         </p>
-        {unauthorized}
+        {connectionEnded}
       </main>
     );
   }
@@ -141,11 +147,15 @@ export function GameScreen({ session, onRestart, onForget }: GameScreenProps): R
             summary={ending.summary}
             pet={{ name: endingPet.name, color: endingPet.color, stage: endingPet.stage }}
             faceUrl={faceUrl}
-            onRestart={onRestart}
+            onRestart={async () => {
+              // 서버가 지우면서 보내는 PET_NOT_FOUND 창이 엔딩 위로 뜨지 않게 먼저 연결을 닫는다
+              session.stop();
+              await onRestart();
+            }}
           />
         </div>
       )}
-      {unauthorized}
+      {connectionEnded}
     </>
   );
 }
@@ -397,14 +407,26 @@ function SettlementModal({
   );
 }
 
-function UnauthorizedModal({ onForget }: { onForget: () => void }): React.ReactElement {
+function ConnectionEndedModal({
+  reason,
+  onForget,
+}: {
+  reason: ConnectionEndingErrorCode;
+  onForget: () => void;
+}): React.ReactElement {
   const titleId = useId();
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const text = CONNECTION_ENDED_TEXT[reason];
+  // 뒤 화면이 inert라 초점을 창 안으로 옮긴다
+  useEffect(() => {
+    buttonRef.current?.focus();
+  }, []);
   return (
     <div className="modal on">
       <section className="card" role="alertdialog" aria-modal="true" aria-labelledby={titleId}>
-        <h2 id={titleId}>들어갈 수 없어요</h2>
-        <p>{ERROR_MESSAGES.UNAUTHORIZED}. 이 기기에 저장된 정보로는 이어서 키울 수 없어요.</p>
-        <button type="button" className="btn" onClick={onForget}>
+        <h2 id={titleId}>{text.title}</h2>
+        <p>{text.body}</p>
+        <button ref={buttonRef} type="button" className="btn" onClick={onForget}>
           새로 키우기
         </button>
       </section>
