@@ -33,7 +33,8 @@ export const createPetFieldsSchema = z.object({
 
 // ── 엔딩·노년기 메시지 ──
 
-const actionTypeSchema = z.enum(['feed', 'snack', 'play', 'wash', 'sleep', 'alone']);
+/** 행동 목록. `.options`의 순서가 동률 판정 등에서 쓰는 기준 순서다 */
+export const actionTypeSchema = z.enum(['feed', 'snack', 'play', 'wash', 'sleep', 'alone']);
 
 export const seniorChoiceSchema = z.enum(['release', 'continue']);
 
