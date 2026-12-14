@@ -8,6 +8,7 @@ import {
   gatedRms,
   normalizationGain,
   peakOf,
+  trimSilence,
 } from './loudness.js';
 
 const SR = 8000;
@@ -64,6 +65,25 @@ describe('normalizationGain', () => {
     expect(normalizationGain(faint, SR)).toBe(1);
     const quiet = sine(0.008, 0.5);
     expect(normalizationGain(quiet, SR)).toBeCloseTo(dbToGain(LOUDNESS.maxBoostDb));
+  });
+});
+
+describe('trimSilence', () => {
+  it('게이트보다 조용한 앞뒤를 자르고 여유만 남긴다', () => {
+    const tone = sine(0.5, 0.2);
+    const padded = concat(new Float32Array(SR), tone, new Float32Array(SR / 2));
+    const trimmed = trimSilence(padded, SR);
+    const before = Math.round(LOUDNESS.trimPadSec.before * SR);
+    const after = Math.round(LOUDNESS.trimPadSec.after * SR);
+    // 사인파는 0에서 시작하므로 첫 샘플(0)은 게이트 아래다
+    expect(trimmed.length).toBeLessThanOrEqual(tone.length + before + after);
+    expect(trimmed.length).toBeGreaterThan(tone.length - 2);
+    expect(peakOf(trimmed)).toBeCloseTo(peakOf(tone), 5);
+  });
+
+  it('전부 무음이면 그대로 돌려준다', () => {
+    const silence = new Float32Array(100);
+    expect(trimSilence(silence, SR)).toBe(silence);
   });
 });
 

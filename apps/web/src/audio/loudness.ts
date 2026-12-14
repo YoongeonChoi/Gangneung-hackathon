@@ -18,6 +18,8 @@ export const LOUDNESS = {
   /** 너무 작은 녹음을 잡음까지 키우지 않도록 최대 증폭을 제한 */
   maxBoostDb: 18,
   blockSec: 0.01,
+  /** 앞뒤 무음을 자를 때 소리 앞뒤에 남기는 여유 */
+  trimPadSec: { before: 0.005, after: 0.03 },
 } as const;
 
 /** 여러 채널을 평균 내 모노로 */
@@ -74,11 +76,26 @@ export function applyGain(samples: Float32Array, gain: number): Float32Array {
   return samples.map((s) => s * gain);
 }
 
+/** 게이트보다 조용한 앞뒤 구간을 잘라, 누르자마자 소리가 나게 한다. 전부 무음이면 그대로 */
+export function trimSilence(samples: Float32Array, sampleRate: number): Float32Array {
+  const gate = dbToGain(LOUDNESS.gateDb);
+  const first = samples.findIndex((s) => Math.abs(s) >= gate);
+  if (first < 0) return samples;
+  let last = samples.length - 1;
+  while (Math.abs(samples[last] ?? 0) < gate) last -= 1;
+  const start = Math.max(0, first - Math.round(LOUDNESS.trimPadSec.before * sampleRate));
+  const end = Math.min(
+    samples.length,
+    last + 1 + Math.round(LOUDNESS.trimPadSec.after * sampleRate),
+  );
+  return samples.subarray(start, end);
+}
+
 const WAV_HEADER_BYTES = 44;
 const PCM_MAX = 0x7fff;
 
 /** 모노 16비트 PCM WAV로 인코딩 */
-export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array {
+export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array<ArrayBuffer> {
   const dataBytes = samples.length * 2;
   const bytes = new Uint8Array(WAV_HEADER_BYTES + dataBytes);
   const view = new DataView(bytes.buffer);

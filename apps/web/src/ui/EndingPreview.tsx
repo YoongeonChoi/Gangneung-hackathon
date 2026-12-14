@@ -74,7 +74,6 @@ export function EndingPreview({
           summary={PREVIEW_SUMMARY[kind]}
           pet={pet}
           faceUrl={null}
-          voiceUrl={null}
           onRestart={async () => onExit()}
         />
       )}

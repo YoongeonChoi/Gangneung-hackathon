@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { setPetVoice } from './audio/sound.js';
 import { readEndingPreview } from './debug.js';
 import { EndingPreview } from './ui/EndingPreview.js';
 import { PetCreateFlow } from './ui/PetCreateFlow.js';
@@ -17,7 +18,7 @@ export function App(): React.ReactElement {
   return (
     <main className="app-shell">
       <h1>그루밍 온라인</h1>
-      <PetCreateFlow />
+      <PetCreateFlow onCreated={setPetVoice} />
     </main>
   );
 }
