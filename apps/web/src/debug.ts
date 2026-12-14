@@ -6,12 +6,12 @@ export function isDebugEnabled(): boolean {
 export const ENDING_PREVIEWS = ['senior', 'left', 'released'] as const;
 export type EndingPreviewKind = (typeof ENDING_PREVIEWS)[number];
 
-/** `?preview=senior|left|released` → 엔딩 화면 미리보기 (디버그 전용) */
-export function readEndingPreview(
-  search: string,
-  debug = isDebugEnabled(),
-): EndingPreviewKind | null {
+export const PREVIEWS = [...ENDING_PREVIEWS, 'sound'] as const;
+export type PreviewKind = (typeof PREVIEWS)[number];
+
+/** `?preview=senior|left|released|sound` → 엔딩 화면·소리 미리보기 (디버그 전용) */
+export function readPreview(search: string, debug = isDebugEnabled()): PreviewKind | null {
   if (!debug) return null;
   const value = new URLSearchParams(search).get('preview');
-  return ENDING_PREVIEWS.find((kind) => kind === value) ?? null;
+  return PREVIEWS.find((kind) => kind === value) ?? null;
 }

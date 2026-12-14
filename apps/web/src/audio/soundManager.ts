@@ -87,7 +87,7 @@ export class SoundManager {
     this.settings = readAudioSettings(this.storage);
   }
 
-  // ── 설정 (React는 useSyncExternalStore로 구독) ──
+  // ── 설정·잠금 상태 (React는 useSyncExternalStore로 구독) ──
 
   readonly getSettings = (): AudioSettings => this.settings;
 
@@ -112,7 +112,7 @@ export class SoundManager {
     this.settings = next;
     writeAudioSettings(this.storage, next);
     this.applyVolumes();
-    this.listeners.forEach((listener) => listener());
+    this.notify();
   }
 
   toggleMute(): void {
@@ -121,9 +121,7 @@ export class SoundManager {
 
   // ── 잠금 해제·화면 숨김 ──
 
-  isUnlocked(): boolean {
-    return this.unlocked;
-  }
+  readonly isUnlocked = (): boolean => this.unlocked;
 
   /** 사용자 입력 이벤트 안에서 부른다 (installAudioLifecycle) */
   unlock(): void {
@@ -132,6 +130,7 @@ export class SoundManager {
     this.backend.resume();
     ASSET_SOUND_IDS.forEach((id) => this.asset(id));
     this.syncBgm();
+    this.notify();
   }
 
   /** 탭이 숨으면 배경음악을 멈추고, 돌아오면 다시 튼다 */
@@ -230,6 +229,10 @@ export class SoundManager {
   }
 
   // ── 내부 ──
+
+  private notify(): void {
+    this.listeners.forEach((listener) => listener());
+  }
 
   private playCue(cue: SoundCue): ActiveSound | null {
     if (!this.unlocked || this.disposed) return null;

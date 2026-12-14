@@ -38,3 +38,7 @@ export function setPetVoice(pet: Pick<Pet, 'id' | 'hasVoice'> | null): void {
 export function useSoundSettings(): AudioSettings {
   return useSyncExternalStore(sound.subscribe, sound.getSettings);
 }
+
+export function useAudioUnlocked(): boolean {
+  return useSyncExternalStore(sound.subscribe, sound.isUnlocked);
+}

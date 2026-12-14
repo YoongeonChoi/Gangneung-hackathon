@@ -50,6 +50,8 @@ body {
   max-width: 480px;
   margin: 0 auto;
   padding: calc(var(--space) * 3);
+  /* 오른쪽 위 소리 버튼(48px) 자리를 비운다 */
+  padding-top: calc(var(--space) * 8);
 }
 
 .card {
@@ -328,6 +330,154 @@ body {
   display: flex;
   flex-direction: column;
   gap: calc(var(--space) * 2);
+}
+
+/* ── 소리 설정 (화면 오른쪽 위, DESIGN.md 6장) ── */
+.sound-controls {
+  position: fixed;
+  top: calc(var(--space) + env(safe-area-inset-top, 0px));
+  right: calc(var(--space) + env(safe-area-inset-right, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space);
+  word-break: keep-all;
+}
+
+.sound-controls__buttons {
+  display: flex;
+  gap: var(--space);
+}
+
+.sound-controls__btn {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  border: var(--outline) solid var(--color-ink);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sound-controls__btn[aria-pressed='true'] {
+  background: var(--color-disabled);
+}
+
+.sound-controls__btn[aria-expanded='true'] {
+  background: var(--color-accent);
+}
+
+.sound-controls__btn:focus-visible,
+.sound-preview__file:focus-within {
+  outline: var(--outline) solid var(--stat-friendship);
+  outline-offset: 2px;
+}
+
+.sound-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sound-icon__fill {
+  fill: currentColor;
+}
+
+.sound-icon circle {
+  fill: var(--color-surface);
+}
+
+.sound-controls__panel {
+  box-sizing: border-box;
+  width: min(300px, calc(100vw - var(--space) * 2));
+  padding: calc(var(--space) * 2);
+  gap: var(--space);
+  border: var(--outline) solid var(--color-ink);
+}
+
+.volume {
+  display: grid;
+  grid-template-columns: 4.5em 1fr 2.5em;
+  align-items: center;
+  gap: var(--space);
+  min-height: 48px;
+}
+
+.volume__label {
+  font-family: var(--font-display);
+}
+
+.volume__range {
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.volume__value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sound-controls__note {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-ink-soft);
+}
+
+/* ── 소리 미리보기 (디버그) ── */
+.sound-preview__title {
+  margin: 0;
+  font-family: var(--font-display);
+}
+
+.sound-preview__status {
+  margin: 0;
+  color: var(--color-ink-soft);
+}
+
+.sound-preview__group {
+  margin: 0;
+  border: 0;
+}
+
+.sound-preview__group legend {
+  padding: 0;
+  font-family: var(--font-display);
+}
+
+.sound-preview__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space);
+}
+
+.sound-preview__mood {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space) / 2);
+  min-height: 48px;
+  padding-right: var(--space);
+}
+
+.sound-preview__file {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  background: var(--color-surface);
+}
+
+.sound-preview__file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 
 @media (prefers-reduced-motion: reduce) {

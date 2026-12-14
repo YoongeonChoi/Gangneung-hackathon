@@ -292,6 +292,8 @@ describe('SoundManager 음량 설정', () => {
     });
     manager.startBgm();
     manager.unlock();
+    expect(manager.isUnlocked()).toBe(true);
+    expect(notified).toBe(1);
     manager.playSettle();
     const bgm = backend.last('bgm-room');
     const settle = backend.last('sfx-settle');
@@ -309,7 +311,7 @@ describe('SoundManager 음량 설정', () => {
 
     // 같은 값이면 알리지 않는다
     manager.updateSettings({ sfx: 0.5 });
-    expect(notified).toBe(2);
+    expect(notified).toBe(3);
 
     // 끝난 소리는 더 건드리지 않는다
     settle.finish();
