@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   BALANCE,
+  CONNECTION_ENDING_ERROR_CODES,
   ERROR_MESSAGES,
   actionTypeSchema,
   clientMessageSchema,
   errorCodeSchema,
   growthEventIdSchema,
+  isConnectionEndingError,
   mulberry32,
   parseClientMessage,
   parseServerMessage,
@@ -48,6 +50,15 @@ describe('스키마와 balance.ts의 목록이 같다', () => {
     for (const code of errorCodeSchema.options) {
       expect(ERROR_MESSAGES[code].length).toBeGreaterThan(0);
     }
+  });
+
+  it('연결을 끝내는 오류는 토큰 불일치와 없는 펫이다', () => {
+    expect(CONNECTION_ENDING_ERROR_CODES).toEqual(['UNAUTHORIZED', 'PET_NOT_FOUND']);
+    expect(isConnectionEndingError('PET_NOT_FOUND')).toBe(true);
+    expect(isConnectionEndingError('WRONG_SLOT')).toBe(false);
+    expect(
+      serverMessageSchema.safeParse({ type: 'error', code: 'PET_NOT_FOUND', message: 'x' }).success,
+    ).toBe(true);
   });
 });
 

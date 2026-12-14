@@ -80,6 +80,7 @@ export const eventIdSchema = z.union([penaltyEventIdSchema, growthEventIdSchema]
 export const errorCodeSchema = z.enum([
   'BAD_MESSAGE',
   'UNAUTHORIZED',
+  'PET_NOT_FOUND',
   'WRONG_SLOT',
   'NOT_ENOUGH_STAMINA',
   'PET_NOT_ACTIVE',
@@ -92,6 +93,7 @@ export const errorCodeSchema = z.enum([
 export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   BAD_MESSAGE: '요청 형식이 올바르지 않아요',
   UNAUTHORIZED: '접속 정보가 맞지 않아요',
+  PET_NOT_FOUND: '펫을 찾을 수 없어요',
   WRONG_SLOT: '오전에만 할 수 있어요',
   NOT_ENOUGH_STAMINA: '체력이 부족해요',
   PET_NOT_ACTIVE: '이미 끝난 펫이에요',
@@ -99,6 +101,20 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   SENIOR_CHOICE_PENDING: '노년기 선택을 먼저 해 주세요',
   INTERNAL: '서버에 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요',
 };
+
+/**
+ * 받으면 연결이 끝나는 오류 (ARCHITECTURE 5장). 서버는 이 오류를 보낸 뒤 연결을 닫고,
+ * 클라이언트는 다시 연결하지 않는다
+ */
+export const CONNECTION_ENDING_ERROR_CODES = [
+  'UNAUTHORIZED',
+  'PET_NOT_FOUND',
+] as const satisfies readonly ErrorCode[];
+export type ConnectionEndingErrorCode = (typeof CONNECTION_ENDING_ERROR_CODES)[number];
+
+export function isConnectionEndingError(code: ErrorCode): code is ConnectionEndingErrorCode {
+  return (CONNECTION_ENDING_ERROR_CODES as readonly ErrorCode[]).includes(code);
+}
 
 const statValueSchema = z.number().int().min(BALANCE.statRange.min).max(BALANCE.statRange.max);
 const deltaValueSchema = z.number().int();

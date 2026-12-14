@@ -69,6 +69,7 @@ export interface Pet {
 export type ErrorCode =
   | 'BAD_MESSAGE'
   | 'UNAUTHORIZED'
+  | 'PET_NOT_FOUND'
   | 'WRONG_SLOT'
   | 'NOT_ENOUGH_STAMINA'
   | 'PET_NOT_ACTIVE'
