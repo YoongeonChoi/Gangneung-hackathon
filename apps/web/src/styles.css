@@ -799,9 +799,47 @@ button {
   }
 }
 
-.cell:has(.act:focus-visible) .tip {
+.cell:has(.act:focus-visible) .tip,
+.cell--tip-open .tip {
   opacity: 1;
   visibility: visible;
+}
+
+/* 터치 화면에서 툴팁을 여는 `?`. 마우스·키보드는 hover·포커스로 열므로 숨긴다 */
+.tip-toggle {
+  display: none;
+}
+
+@media (hover: none) {
+  .tip-toggle {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: var(--outline) solid var(--color-ink);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: 16px;
+    line-height: 1;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .tip-toggle[aria-expanded='true'] {
+    background: var(--color-ink);
+    color: var(--color-bg);
+  }
+}
+
+.tip-toggle:focus-visible {
+  outline: 0.6cqw solid var(--color-ink);
+  outline-offset: 0.4cqw;
 }
 
 /* ── 모달·카드·버튼 ── */

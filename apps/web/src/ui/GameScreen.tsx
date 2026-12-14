@@ -92,11 +92,14 @@ export function GameScreen({ session, onRestart, onForget }: GameScreenProps): R
   }
 
   const endingPet = pet ?? shown;
+  // 정산·노년기·엔딩·인증 창이 덮고 있으면 뒤의 게임 화면은 Tab과 화면 읽기에서 뺀다(aria-modal).
+  // 소리 버튼은 창 위에 있어 그대로 쓴다
+  const covered = settlement !== null || seniorOpen || endingVisible || connection === 'closed';
 
   return (
     <>
-      <Hud pet={shown} />
-      <main className={`scene${shown.mood === 'broken' ? ' broken-scene' : ''}`}>
+      <Hud pet={shown} inert={covered} />
+      <main className={`scene${shown.mood === 'broken' ? ' broken-scene' : ''}`} inert={covered}>
         <RoomScene
           pet={shown}
           anim={anim}
@@ -112,7 +115,13 @@ export function GameScreen({ session, onRestart, onForget }: GameScreenProps): R
         )}
         <div className="conn">{CONNECTION_LABELS[connection]}</div>
       </main>
-      <ActionGrid ref={actionsRef} pet={shown} locked={locked} onAct={controller.act} />
+      <ActionGrid
+        ref={actionsRef}
+        pet={shown}
+        locked={locked}
+        inert={covered}
+        onAct={controller.act}
+      />
 
       {settlement && (
         <SettlementModal settlement={settlement} onClose={controller.closeSettlement} />
@@ -164,7 +173,7 @@ function useFocusAfterModal(
       pending.current = false;
       return;
     }
-    const button = menu.querySelector<HTMLButtonElement>('button:not(:disabled)');
+    const button = menu.querySelector<HTMLButtonElement>('.act:not(:disabled)');
     if (button) {
       button.focus();
       pending.current = false;
@@ -174,9 +183,9 @@ function useFocusAfterModal(
   }, [open, covered, locked, menuRef]);
 }
 
-function Hud({ pet }: { pet: Pet }): React.ReactElement {
+function Hud({ pet, inert }: { pet: Pet; inert: boolean }): React.ReactElement {
   return (
-    <header className="hud">
+    <header className="hud" inert={inert}>
       <div className="top">
         <h1 className="hud__name">{pet.name}</h1>
         <span className="chip">D+{pet.day}</span>
@@ -238,26 +247,54 @@ function ToastView({ toast }: { toast: Toast | null }): React.ReactElement {
   );
 }
 
-/** 행동 버튼 2×3. 아이콘 + 이름 + 체력 비용(막혔으면 짧은 이유), 자세한 설명은 툴팁 */
+/**
+ * 행동 버튼 2×3. 아이콘 + 이름 + 체력 비용(막혔으면 짧은 이유), 자세한 설명은 툴팁.
+ * 툴팁은 마우스를 올리거나 키보드로 포커스하면 열리고, 마우스가 없는 터치 화면은 `?` 버튼으로 연다
+ */
 function ActionGrid({
   ref,
   pet,
   locked,
+  inert,
   onAct,
 }: {
   ref: React.Ref<HTMLElement>;
   pet: Pet;
   locked: boolean;
+  inert: boolean;
   onAct: (action: ActionType) => boolean;
 }): React.ReactElement {
   const baseId = useId();
+  const [openTip, setOpenTip] = useState<ActionType | null>(null);
+  const shownTip = inert ? null : openTip;
+
+  // 열린 툴팁은 `?` 밖을 누르거나 Esc를 누르면 닫는다(행동 버튼을 누르면 닫히고 행동도 한다)
+  useEffect(() => {
+    if (shownTip === null) return;
+    const close = (event: PointerEvent | KeyboardEvent): void => {
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== 'Escape') return;
+      } else if (event.target instanceof Element && event.target.closest('.tip-toggle')) {
+        // `?`를 누른 것은 그 버튼의 onClick이 열고 닫는다
+        return;
+      }
+      setOpenTip(null);
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [shownTip]);
+
   return (
-    <nav ref={ref} className="act-grid" aria-label="일과" tabIndex={-1}>
+    <nav ref={ref} className="act-grid" aria-label="일과" tabIndex={-1} inert={inert}>
       {ACTION_ORDER.map((action) => {
         const code = actionBlockCode(pet, action);
         const tipId = `${baseId}-${action}`;
         return (
-          <div className="cell" key={action}>
+          <div className={`cell${shownTip === action ? ' cell--tip-open' : ''}`} key={action}>
             <button
               type="button"
               className="act"
@@ -274,6 +311,16 @@ function ActionGrid({
               ) : (
                 <span className="co">{actionCostText(action)}</span>
               )}
+            </button>
+            <button
+              type="button"
+              className="tip-toggle"
+              aria-label={`${ACTION_LABELS[action]} 설명`}
+              aria-expanded={shownTip === action}
+              aria-controls={tipId}
+              onClick={() => setOpenTip((current) => (current === action ? null : action))}
+            >
+              ?
             </button>
             <div className="tip" id={tipId} role="tooltip">
               <b>{ACTION_LABELS[action]}</b>
