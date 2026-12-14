@@ -212,6 +212,18 @@ describe('GameSocket', () => {
     expect(messages[0]).toMatchObject({ code: 'UNAUTHORIZED' });
   });
 
+  it('PET_NOT_FOUND를 받으면 다시 연결하지 않는다 (지워진 펫)', () => {
+    const { socket, sockets, timers, statuses, messages, last } = setup();
+    socket.start();
+    last().open();
+    last().receive({ type: 'error', code: 'PET_NOT_FOUND', message: '펫을 찾을 수 없어요' });
+    last().drop(1000);
+    timers.advance(60_000);
+    expect(sockets).toHaveLength(1);
+    expect(statuses.at(-1)).toBe('closed');
+    expect(messages[0]).toMatchObject({ code: 'PET_NOT_FOUND' });
+  });
+
   it('send는 열려 있을 때만 보낸다', () => {
     const { socket, last } = setup();
     socket.start();
