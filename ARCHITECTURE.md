@@ -54,7 +54,7 @@ CORS 허용 Origin: `https://groomingonline.site`, `https://*.vercel.app`(미리
 
 ## 5. WebSocket 메시지
 
-모든 메시지는 JSON이며 `type`으로 구분한다. 스키마는 `packages/shared/src/messages.ts`(zod).
+모든 메시지는 JSON이며 `type`으로 구분한다. 타입은 `packages/shared/src/types.ts`(`ClientMessage`, `ServerMessage`), 스키마는 `packages/shared/src/messages.ts`(zod, `clientMessageSchema`, `serverMessageSchema`). 받는 쪽은 `parseClientMessage` / `parseServerMessage`로 읽고, 실패하면 서버는 `BAD_MESSAGE`를 보내고 클라이언트는 그 메시지를 버린다. 하트비트 `"ping"`/`"pong"`은 JSON이 아닌 문자열이다.
 
 ### 클라이언트 → 서버
 
@@ -64,18 +64,18 @@ CORS 허용 Origin: `https://groomingonline.site`, `https://*.vercel.app`(미리
 | `act` | `{ action: ActionType, requestId: string }` | 행동 요청. `requestId`는 UUID |
 | `ackSettlement` | `{ day: number }` | 정산 화면 확인 |
 | `seniorChoice` | `{ choice: 'release' \| 'continue' }` | 노년기 선택. 선택 대기 중(`pet.seniorPromptPending`)이 아니면 서버는 오류 없이 `state`를 다시 보낸다 |
-| `debug` | `{ cmd: 'skipDays' \| 'setMood' \| 'forceEvent', arg }` | `DEBUG=true` 환경에서만 처리 |
+| `debug` | `{ cmd: 'skipDays', arg: 1~200 }` / `{ cmd: 'setMood', arg: Mood }` / `{ cmd: 'forceEvent', arg: EventId }` | `DEBUG=true` 환경에서만 처리. 아니면 `BAD_MESSAGE`. `skipDays`는 정산을 n번 바로 돌린다(정산 확인 대기는 켜지 않음), `setMood`는 기분만 바꾼다(`broken`이면 `annoyedStreak`도 기준값으로), `forceEvent`는 이벤트 효과를 바로 적용한다. 응답은 `state` |
 
 ### 서버 → 클라이언트
 
 | type | 페이로드 | 설명 |
 | --- | --- | --- |
 | `state` | `{ pet: Pet }` | 인증 직후, 재연결 시 전체 상태 |
-| `actionResult` | `{ requestId, action, refused: boolean, deltas: Partial<Record<StatKey \| 'stamina', number>>, penaltyEvent?: EventId, pet: Pet }` | 행동 결과 |
-| `settlement` | `{ day, before: Pet, after: Pet, events: EventId[], moodChanged: boolean, stageChanged?: Stage }` | 하루 정산 |
+| `actionResult` | `{ requestId, action, refused: boolean, skipped?: boolean, deltas: Partial<Record<StatKey \| 'stamina', number>>, penaltyEvent?: PenaltyEventId, pet: Pet }` | 행동 결과. `refused`는 행동이 일어나지 않았다는 뜻(기분 거부, 또는 `skipped`). `skipped`는 우리 탈출 소동으로 일과를 자동으로 쉰 경우. `deltas`는 clamp 뒤 실제 변화량이며 불이익 이벤트 효과도 더한다. 오후 행동이면 `pet`은 정산 전 모습이고 바로 뒤에 `settlement`가 온다 |
+| `settlement` | `{ day, before: Pet, after: Pet, events: GrowthEventId[], moodChanged: boolean, stageChanged?: Stage }` | 하루 정산. `day`는 정산을 마친 날(`after.day - 1`). `after.settlementPending`은 true이고, 클라이언트가 `ackSettlement { day }`를 보내야 다음 행동을 받는다 |
 | `seniorPrompt` | `{}` | 노년기 선택지 표시. 재접속 때는 이 메시지 대신 `state.pet.seniorPromptPending`으로 판단 |
 | `ending` | `{ kind: 'released' \| 'left', summary: { days: number, friendship: number, topAction: ActionType \| null } }` | 엔딩. 이미 끝난 펫에 `hello`가 오면 `state` 다음에 다시 보낸다. 요약 계산은 GAME_RULES 8장 |
-| `error` | `{ code: ErrorCode, message: string, requestId?: string }` | 오류 |
+| `error` | `{ code: ErrorCode, message: string, requestId?: string }` | 오류. `message` 기본 문구는 `ERROR_MESSAGES`(messages.ts)이며 화면 토스트도 같은 문구를 쓴다 |
 
 ### 에러 코드
 
@@ -93,9 +93,12 @@ CORS 허용 Origin: `https://groomingonline.site`, `https://*.vercel.app`(미리
 ### 신뢰성 규칙
 
 - **멱등성:** 서버는 `action_log.request_id`를 확인해, 처리한 요청이면 저장된 결과를 다시 보낸다.
-- **재연결:** 클라이언트는 끊기면 1s, 2s, 4s … 최대 30s 간격(지터 ±20%)으로 재연결하고, 다시 `hello`를 보낸다. 서버는 `state`로 응답한다.
+- **재연결:** 클라이언트는 끊기면 1s, 2s, 4s … 최대 30s 간격(지터 ±20%)으로 재연결하고, 다시 `hello`를 보낸다. 서버는 `state`로 응답한다. 정산 확인 대기 중이면 `daily_log`로 마지막 `settlement`를 다시 만들어 이어 보내고, 끝난 펫이면 `ending`을 보낸다. 노년기 선택 대기는 `state.pet.seniorPromptPending`으로 복원한다.
+- **멱등 재전송 범위:** `action_log.response`에는 그 요청 때 보낸 메시지 배열(`actionResult`, 오후면 `settlement`와 뒤따른 `seniorPrompt`/`ending`)을 저장하고, 같은 `requestId`가 오면 그대로 다시 보낸다.
 - **하트비트:** 클라이언트는 30초마다 `"ping"` 문자열을 보낸다. 서버는 `setWebSocketAutoResponse`로 `"pong"`을 자동 응답한다(객체를 깨우지 않음).
 - **순서:** 서버는 SQLite 저장이 끝난 뒤 응답한다. 클라이언트는 응답을 받은 순서대로 처리한다.
+- **인증 시간 제한:** 연결 후 5초 안에 `hello`가 오지 않으면 서버가 연결을 닫는다(DO Alarm). `hello` 전에 온 다른 메시지는 `UNAUTHORIZED`.
+- **정산 확인:** `ackSettlement`는 대기 중인 정산의 `day`와 같을 때만 대기를 푼다. 대기 중이 아니거나 `day`가 다르면 오류 없이 `state`를 다시 보낸다. 떠난 펫의 마지막 정산도 같은 방식으로 확인하며, 클라이언트는 정산 창을 닫은 뒤 엔딩을 보여준다.
 
 ## 6. 데이터 모델
 
@@ -139,7 +142,8 @@ export interface EndingSummary {
 }
 ```
 
-- 메시지 인터페이스(`StateMessage`, `SeniorChoiceMessage`, `SeniorPromptMessage`, `EndingMessage`, `ErrorMessage`)도 `types.ts`에 두고, `messages.ts`의 zod 스키마는 `satisfies z.ZodType<…>`로 같은 모양임을 컴파일 시점에 확인한다.
+- 메시지 인터페이스(5장의 모든 메시지와 `ClientMessage`·`ServerMessage` 합집합)도 `types.ts`에 두고, `messages.ts`의 zod 스키마는 `satisfies z.ZodType<…>`로 같은 모양임을 컴파일 시점에 확인한다.
+- 이벤트 id: `PenaltyEventId`(GAME_RULES 5.1), `GoodEventId`·`BadEventId`(7.1), `GrowthEventId = GoodEventId | BadEventId`, `EventId = PenaltyEventId | GrowthEventId`.
 - SQLite에 이미 저장된 펫 JSON에 새 필드가 없으면 서버가 읽을 때 기본값(`seniorPromptPending: false`)을 채운다.
 
 ### 6.2 PetRoom SQLite
@@ -167,8 +171,8 @@ CREATE TABLE IF NOT EXISTS action_log (
   slot TEXT NOT NULL,
   action TEXT NOT NULL,
   refused INTEGER NOT NULL,
-  result TEXT NOT NULL,           -- actionResult JSON (재전송용)
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  response TEXT NOT NULL          -- actionResult JSON (재전송용). 오후 행동이면 settlement JSON도 함께
 );
 ```
 

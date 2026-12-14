@@ -157,4 +157,8 @@ export const BALANCE = {
     min: 0,
     max: 100,
   },
+  /** 디버그 메뉴 (서버 DEBUG=true에서만) */
+  debug: {
+    maxSkipDays: 200,
+  },
 } as const;
