@@ -15,9 +15,27 @@ export interface CreatePetResponse {
 
 const STORAGE_KEY = 'go:pet';
 
+/** VITE_API_URL이 없을 때 쓰는 주소 (ARCHITECTURE 4장) */
+const PRODUCTION_API_URL = 'https://api.groomingonline.site';
+const LOCAL_API_URL = 'http://localhost:8787';
+
+interface ApiEnv {
+  VITE_API_URL?: string;
+  PROD?: boolean;
+}
+
+/**
+ * API 주소. VITE_API_URL이 있으면 그것을, 없으면 운영 빌드는 운영 API를, 개발 서버는 로컬 wrangler dev를 쓴다.
+ * 끝에 붙은 /는 떼서 `${base}/pets`가 `//pets`가 되지 않게 한다
+ */
+export function resolveApiBaseUrl(env: ApiEnv | undefined): string {
+  const configured = env?.VITE_API_URL?.trim();
+  const url = configured || (env?.PROD ? PRODUCTION_API_URL : LOCAL_API_URL);
+  return url.replace(/\/+$/, '');
+}
+
 function getDefaultApiBaseUrl(): string {
-  const envUrl = (import.meta as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL;
-  return envUrl && envUrl.length > 0 ? envUrl : 'http://localhost:8787';
+  return resolveApiBaseUrl((import.meta as { env?: ApiEnv }).env);
 }
 
 export function savePetCredentials(petId: string, token: string): void {
