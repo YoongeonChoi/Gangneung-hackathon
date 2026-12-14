@@ -70,6 +70,10 @@
 6. 효과 적용 → 기분 재계산 → 짜증이면 불이익 이벤트 추첨
 7. 오전이었다면 오후로, 오후였다면 정산 실행
 
+구현: `applyAction(pet, action, rng)`(`packages/shared/src/engine.ts`). 오류면 펫을 바꾸지 않고 코드만 돌려준다. 2단계 자동 소모는 `refused: true, skipped: true`로 알리며 난수를 쓰지 않는다. 오후 일과면 `needsSettlement: true`를 돌려주고, 서버가 이어서 `settleDay`를 부른다.
+
+난수 사용 순서 (같은 시드 = 같은 결과): 거부 추첨 1회 → 씻기기면 행복 증가량 1회 → 행동 뒤 짜증이면 불이익 발생 1회 → 발생하면 이벤트 고르기 1회. 정산은 발달기·성숙기일 때만 성장 이벤트 발생 1회 → 발생하면 좋음/나쁨 1회 → 이벤트 고르기 1회.
+
 ## 5. 기분
 
 ```
@@ -84,6 +88,7 @@ moodScore = 0.35*hunger + 0.30*happiness + 0.20*cleanliness + 0.15*friendship
 | 멘헤라 `broken` | 정산 시 짜증 3회 연속 | 100% | (연출만) |
 
 - 기분은 행동 직후와 정산 때 다시 계산한다.
+- 불이익 이벤트는 **받아들인 일과**에서 효과를 적용한 뒤 기분이 짜증일 때만 추첨한다. 거부된 일과와 자동 소모된 일과에서는 추첨하지 않는다(4장 검증 순서, 메인페이지 프로토타입과 같음).
 - `annoyedStreak`: 정산 시점에 짜증이면 +1, 아니면 0. 3이 되면 `broken`.
 - `broken`은 되돌릴 수 없다. 스탯이 올라도 유지된다.
 - `broken` 진입 후 정산 3회가 지나면 `status = 'left'` → 떠남 엔딩. `broken`에 들어간 정산은 세지 않고, 그 뒤 정산마다 `brokenSettlements`를 1 올려 3이 되는 정산에서 떠난다(`advanceBrokenSettlement`).
@@ -109,6 +114,10 @@ moodScore = 0.35*hunger + 0.30*happiness + 0.20*cleanliness + 0.15*friendship
 5. 노년기 선택지 시점이면 `seniorPromptPending = true` (`markSeniorPromptIfDue`, 방금 끝난 날 = `day - 1` 기준)
 6. `slot = 'morning'`
 7. `daily_log` 저장 → `settlement` 메시지 전송 → 5에서 선택 대기가 새로 켜졌으면 `seniorPrompt`, 3에서 떠났으면 `ending { kind: 'left' }` 전송
+
+- 1~6단계는 `settleDay(pet, rng)`가, 7단계는 서버가 한다. 떠나는 정산도 4~6단계를 모두 거친다(그래서 엔딩 요약 `days = day - 1`).
+- 정산 뒤 `settlementPending = true`. 클라이언트가 정산 창에서 "다음 날로"를 눌러 `ackSettlement`를 보내야 다음 행동을 받는다.
+- `skipNextSlot`은 정산이 건드리지 않는다. 오후에 우리 탈출 소동이 나면 다음 날 오전 일과가 자동 소모된다.
 
 ## 7. 성장 단계
 
