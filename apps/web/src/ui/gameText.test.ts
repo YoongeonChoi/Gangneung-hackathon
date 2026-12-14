@@ -6,10 +6,13 @@ import {
   actionBlockCode,
   actionBlockReason,
   actionCostText,
+  actionEffectParts,
   actionEffectText,
   deltaText,
+  eventEffectText,
   isGoodEvent,
   shouldWarn,
+  signed,
 } from './gameText.js';
 
 function makePet(overrides: Partial<Pet> = {}): Pet {
@@ -45,6 +48,24 @@ describe('메인 화면 문구', () => {
     expect(actionEffectText('wash')).toBe('우정 -5 · 청결 100 · 행복 +0~10 · 체력 -35');
     expect(actionEffectText('sleep')).toBe('체력 +60');
     expect(actionEffectText('alone')).toBe('행복 +25 · 체력 소모 없음');
+  });
+
+  it('효과 설명은 "스탯 값" 덩어리로 나뉜다 (툴팁은 덩어리 사이에서만 줄을 바꾼다)', () => {
+    expect(actionEffectParts('feed')).toEqual(['배부름 +30', '우정 +3', '체력 -5']);
+    expect(actionEffectParts('feed').join(' · ')).toBe(actionEffectText('feed'));
+  });
+
+  it('이벤트 효과는 BALANCE 수치로 만들고 배부름·행복·청결·우정·체력 순서로 보여 준다', () => {
+    const { good, bad } = BALANCE.growthEvents;
+    expect(eventEffectText('shedding')).toBe(`청결 ${signed(bad.shedding.cleanliness)}`);
+    expect(eventEffectText('lost')).toBe(
+      `배부름 ${signed(bad.lost.hunger)} · 우정 ${signed(bad.lost.friendship)}`,
+    );
+    expect(eventEffectText('contestWin')).toBe(
+      `행복 ${signed(good.contestWin.happiness)} · 우정 ${signed(good.contestWin.friendship)}`,
+    );
+    expect(eventEffectText('sunNap')).toBe(`체력 ${signed(good.sunNap.stamina)}`);
+    expect(eventEffectText('escapePen')).toBe('다음 일과 쉼');
   });
 
   it('막힌 이유: 끝난 펫 → 오전에만 → 체력 부족', () => {

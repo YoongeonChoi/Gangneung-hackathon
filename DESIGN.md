@@ -16,7 +16,7 @@
   --color-bg: #FFF6E9;
   --color-surface: #FFFFFF;
   --color-ink: #4A3428;          /* 본문, 외곽선 */
-  --color-ink-soft: #8A7365;     /* 보조 글자 */
+  --color-ink-soft: #7D675A;     /* 보조 글자. 바탕·흰색 위 4.95:1·5.3:1 (WCAG AA) */
   --color-accent: #FF8A65;       /* 주요 버튼 */
   --color-on-accent: #3A1A0E;    /* 주요 버튼 위 글자 */
   --color-disabled: #D9CFC6;

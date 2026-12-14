@@ -38,15 +38,15 @@ export function App(): React.ReactElement {
   let content: React.ReactElement;
   if (preview === 'sound') {
     content = (
-      <div className="screen">
+      <main className="screen">
         <SoundPreview onExit={() => setPreview(null)} />
-      </div>
+      </main>
     );
   } else if (preview) {
     content = (
-      <div className="screen">
+      <main className="screen">
         <EndingPreview initial={preview} onExit={() => setPreview(null)} />
-      </div>
+      </main>
     );
   } else if (session) {
     content = (
@@ -65,7 +65,7 @@ export function App(): React.ReactElement {
     );
   } else {
     content = (
-      <div className="screen">
+      <main className="screen">
         <header className="title-block">
           <h1>그루밍 온라인</h1>
           <p>친구 얼굴을 한 동물을 하루 두 번의 일과로 키워요</p>
@@ -74,15 +74,16 @@ export function App(): React.ReactElement {
           onCreated={setPetVoice}
           onStart={() => setCredentials(readSavedCredentials())}
         />
-      </div>
+      </main>
     );
   }
 
   const inGame = !preview && session !== null;
   return (
     <div className={`app${inGame ? ' app--game' : ''}`}>
-      {content}
+      {/* 화면 위쪽에 있으므로 Tab 순서도 먼저 (위치는 CSS absolute) */}
       <SoundControls />
+      {content}
     </div>
   );
 }

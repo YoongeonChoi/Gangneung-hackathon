@@ -11,6 +11,7 @@
     "sounds": "node --experimental-strip-types scripts/generate-sounds.ts"
   },
   "dependencies": {
+    "@fontsource/jua": "^5.3.1",
     "@grooming/shared": "workspace:*",
     "howler": "^2.2.4",
     "react": "^19.0.0",

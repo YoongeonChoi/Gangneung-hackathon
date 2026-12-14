@@ -27,9 +27,9 @@
 
 ## 그림
 
-| 파일        | 출처 | 라이선스 |
-| ----------- | ---- | -------- |
-| (아직 없음) |      |          |
+| 파일                              | 출처                                    | 라이선스      |
+| --------------------------------- | --------------------------------------- | ------------- |
+| `apps/web/public/favicon.svg`     | 자체 제작(SVG 도형으로 그린 발바닥 모양) | 외부 저작물 없음 |
 
 메인 화면의 방·우리·캐릭터(`apps/web/src/scene/room.ts`, `PetFigure.tsx`)는 SVG 도형을 코드로 그린 자체 제작 그림이다. 메인페이지 데모(루트 `index.html`)에서 옮겼다.
 
@@ -37,6 +37,6 @@
 
 | 글꼴 | 쓰는 곳 | 출처 | 라이선스 |
 | ---- | ------- | ---- | -------- |
-| Jua (주아) | 제목·버튼 (`--font-display`) | Google Fonts에서 불러온다(`apps/web/index.html`, 루트 `index.html`). 저장소에 파일을 넣지 않는다 | SIL Open Font License 1.1 |
+| Jua (주아) | 제목·버튼 (`--font-display`) | 웹 앱은 npm 패키지 `@fontsource/jua`(5.x)를 번들해 같은 출처에서 내려준다(`apps/web/src/main.tsx`). 루트 `index.html` 데모만 Google Fonts에서 불러온다. 저장소에 글꼴 파일을 직접 넣지 않는다 | SIL Open Font License 1.1 (© The BM JUA Project Authors, 패키지의 `LICENSE`) |
 | Pretendard | 본문·숫자 (`--font-body`) | 불러오지 않는다. 설치돼 있으면 쓰고, 없으면 시스템 한글 글꼴 | (불러오지 않음) |
 

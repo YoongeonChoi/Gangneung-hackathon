@@ -5,6 +5,7 @@ import {
   type ActionRule,
   type ActionType,
   type ErrorCode,
+  type EventEffect,
   type EventId,
   type Mood,
   type Pet,
@@ -125,8 +126,8 @@ export function signed(value: number): string {
   return `${value > 0 ? '+' : ''}${value}`;
 }
 
-/** 툴팁의 효과 설명. 수치는 BALANCE에서 읽는다 */
-export function actionEffectText(action: ActionType): string {
+/** 툴팁의 효과 설명 조각("배부름 +30" 하나씩). 수치는 BALANCE에서 읽는다 */
+export function actionEffectParts(action: ActionType): string[] {
   const rule: ActionRule = BALANCE.actions[action];
   const parts: string[] = [];
   for (const [key, value] of Object.entries(rule.delta) as Array<[StatKey, number]>) {
@@ -141,6 +142,27 @@ export function actionEffectText(action: ActionType): string {
   parts.push(
     rule.stamina === 0 ? '체력 소모 없음' : `${STAT_LABELS.stamina} ${signed(rule.stamina)}`,
   );
+  return parts;
+}
+
+export function actionEffectText(action: ActionType): string {
+  return actionEffectParts(action).join(' · ');
+}
+
+const EVENT_EFFECTS: Record<EventId, EventEffect> = {
+  ...BALANCE.penaltyEvents,
+  ...BALANCE.growthEvents.good,
+  ...BALANCE.growthEvents.bad,
+};
+
+/** 정산 이벤트 카드의 효과 설명. 수치는 BALANCE에서 읽고, 스탯은 게이지 순서로 쓴다 */
+export function eventEffectText(id: EventId): string {
+  const effect = EVENT_EFFECTS[id];
+  const parts = GAUGE_ORDER.flatMap((key) => {
+    const value = effect[key];
+    return value ? [`${STAT_LABELS[key]} ${signed(value)}`] : [];
+  });
+  if (effect.skipNextSlot) parts.push('다음 일과 쉼');
   return parts.join(' · ');
 }
 

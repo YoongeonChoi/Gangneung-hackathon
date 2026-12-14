@@ -8,7 +8,7 @@ export function SoundControls(): React.ReactElement {
   const settings = useSoundSettings();
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const rootRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLElement | null>(null);
   const toggleRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
@@ -31,7 +31,7 @@ export function SoundControls(): React.ReactElement {
   }, [open]);
 
   return (
-    <div className="sound-controls" ref={rootRef} role="group" aria-label="소리">
+    <aside className="sound-controls" ref={rootRef} aria-label="소리 설정">
       <div className="sound-controls__buttons">
         <button
           type="button"
@@ -79,7 +79,7 @@ export function SoundControls(): React.ReactElement {
           )}
         </div>
       )}
-    </div>
+    </aside>
   );
 }
 
