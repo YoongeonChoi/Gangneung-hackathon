@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "sounds": "node --experimental-strip-types scripts/generate-sounds.ts"
   },
   "dependencies": {
     "@grooming/shared": "workspace:*",
