@@ -38,6 +38,20 @@
   --space: 8px;                  /* 8의 배수만 사용 */
   --outline: 4px;                /* 캐릭터·소품 외곽선 두께 (1080 기준) */
 
+  /* 엔딩 장면 (canvas가 getComputedStyle로 읽음) */
+  --scene-wall: #F3E3CF;
+  --scene-floor: #E8CFAF;
+  --scene-fence: #C99A6B;
+  --scene-cushion: #F7C6D0;
+  --scene-sky: #BFE6FF;
+  --scene-sky-low: #FFF1D6;
+  --scene-grass: #9BD77A;
+  --scene-grass-dark: #6FB85A;
+  --tint-gold-light: #FFE08A;    /* legendary 황금 그라데이션 */
+  --tint-gold-dark: #E0A526;
+  --color-paper: #FFFDF6;        /* 떠남 편지지 */
+  --color-overlay: rgba(74, 52, 40, 0.55);  /* 모달 뒤 */
+
   /* 글꼴 */
   --font-display: 'Jua', sans-serif;          /* 제목·버튼 (OFL) */
   --font-body: 'Pretendard', sans-serif;      /* 본문·숫자 */
@@ -57,8 +71,8 @@
 | 뽑기 결과 | 색 등급 연출(등급별 이펙트), 초기 스탯 4개 카드 | B, C |
 | 메인 | 상단 HUD / 장면 / 하단 행동 버튼 | B, C |
 | 정산 | 스탯별 아침 → 저녁 값과 증감, 이벤트 카드, "다음 날로" | C |
-| 노년기 선택 | [방생] [계속 키우기] 모달 | C |
-| 엔딩 | 방생: 추억 카드 / 떠남: 편지 + 빈 우리 | B, C |
+| 노년기 선택 | [방생] [계속 키우기] 모달. 방생은 "정말 방생할까요?" 확인을 한 번 더 받는다(되돌릴 수 없음). 요청 중에는 버튼을 잠근다 | C |
+| 엔딩 | 방생: 추억 카드 / 떠남: 편지 + 빈 우리. 연출 중 "건너뛰기", 끝나면 "새로 시작"(서버 삭제 확인 후) | B, C |
 
 ### 3.1 메인 화면 레이아웃 (1080×1920 기준)
 
@@ -129,6 +143,20 @@
 | `refuse` | 1.5s | 머리 홱 돌림(-25°), 팔짱, 낮은 울음 |
 | `broken-idle` | 반복 | 웅크림, 떨림 ±2px, 단계마다 크기 3%씩 축소 |
 | `leave` | 4s | 울타리 넘어 화면 오른쪽 밖으로 천천히 |
+| `release` | 4s | 뒤돌아 갸웃(1.2s) → 들판 길을 따라 지평선으로 걸어가며 작아지고 사라짐 |
+
+### 4.4 엔딩 연출 (P0: Canvas2D, `apps/web/src/scene/ending/`)
+
+PixiJS 장면이 생기기 전까지 엔딩은 Canvas2D로 그린다. 포즈 계산(`timeline.ts`)은 순수 함수라, PixiJS로 옮겨도 그대로 쓴다.
+
+| 엔딩 | 순서 (총 길이) | 장면 |
+| --- | --- | --- |
+| 떠남 `left` | 멘헤라 떨림 1.5s → 울타리까지 걸음 1.5s → 울타리 넘기 0.8s → 화면 밖으로 1.7s (5.5s) | 방 구석 + 우리, 채도 -70%, 비네트, 3단계만큼 축소(0.91). 떠난 뒤 방석 위에 편지 봉투 → 편지 화면 |
+| 방생 `released` | 갸웃 1.2s → 들판으로 걸어감 4s (5.2s) | 하늘·언덕·풀밭·길, 꽃잎 파티클, 노년기 지팡이 → 추억 카드(초상화, 함께한 일수, 최종 우정도, 가장 많이 한 행동) |
+
+- 엔딩 장면에서는 캐릭터를 0.85배로 그린다(울타리·들판이 보이도록).
+- `prefers-reduced-motion`이면 떨림·걸음 출렁임·갸웃·꽃잎을 끈다. 이동은 남긴다.
+- 개발 중 확인: `VITE_DEBUG=true`에서 `/?preview=senior|left|released` (`&color=rainbow|gold|<hex>`로 몸 색 변경).
 
 ## 5. 에셋 규격
 

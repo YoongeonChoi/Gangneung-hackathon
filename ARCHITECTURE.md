@@ -49,7 +49,7 @@ CORS 허용 Origin: `https://groomingonline.site`, `https://*.vercel.app`(미리
 | POST | `/pets` | multipart: `name`, `face`(image/webp ≤200KB), `voice`(audio/* ≤1MB, 선택), `consent=true` | 201 `{ petId, token, pet }` |
 | GET | `/pets/:id/face` | - | image/webp, `Cache-Control: public, max-age=31536000, immutable` |
 | GET | `/pets/:id/voice` | - | audio/*, 없으면 404 |
-| DELETE | `/pets/:id` | 헤더 `Authorization: Bearer <token>` | 204, 펫·파일 전부 삭제 |
+| DELETE | `/pets/:id` | 헤더 `Authorization: Bearer <token>` | 204, 펫·파일·기록 전부 삭제 / 401 토큰 없음·불일치 / 404 없는 펫. 엔딩 화면의 "새로 시작"이 부른다 |
 | GET | `/pets/:id/ws` | `Upgrade: websocket` | 101 |
 
 ## 5. WebSocket 메시지
@@ -63,7 +63,7 @@ CORS 허용 Origin: `https://groomingonline.site`, `https://*.vercel.app`(미리
 | `hello` | `{ token }` | 연결 직후 인증 |
 | `act` | `{ action: ActionType, requestId: string }` | 행동 요청. `requestId`는 UUID |
 | `ackSettlement` | `{ day: number }` | 정산 화면 확인 |
-| `seniorChoice` | `{ choice: 'release' \| 'continue' }` | 노년기 선택 |
+| `seniorChoice` | `{ choice: 'release' \| 'continue' }` | 노년기 선택. 선택 대기 중(`pet.seniorPromptPending`)이 아니면 서버는 오류 없이 `state`를 다시 보낸다 |
 | `debug` | `{ cmd: 'skipDays' \| 'setMood' \| 'forceEvent', arg }` | `DEBUG=true` 환경에서만 처리 |
 
 ### 서버 → 클라이언트
@@ -73,8 +73,8 @@ CORS 허용 Origin: `https://groomingonline.site`, `https://*.vercel.app`(미리
 | `state` | `{ pet: Pet }` | 인증 직후, 재연결 시 전체 상태 |
 | `actionResult` | `{ requestId, action, refused: boolean, deltas: Partial<Record<StatKey \| 'stamina', number>>, penaltyEvent?: EventId, pet: Pet }` | 행동 결과 |
 | `settlement` | `{ day, before: Pet, after: Pet, events: EventId[], moodChanged: boolean, stageChanged?: Stage }` | 하루 정산 |
-| `seniorPrompt` | `{}` | 노년기 선택지 표시 |
-| `ending` | `{ kind: 'released' \| 'left', summary: { days, friendship, topAction } }` | 엔딩 |
+| `seniorPrompt` | `{}` | 노년기 선택지 표시. 재접속 때는 이 메시지 대신 `state.pet.seniorPromptPending`으로 판단 |
+| `ending` | `{ kind: 'released' \| 'left', summary: { days: number, friendship: number, topAction: ActionType \| null } }` | 엔딩. 이미 끝난 펫에 `hello`가 오면 `state` 다음에 다시 보낸다. 요약 계산은 GAME_RULES 8장 |
 | `error` | `{ code: ErrorCode, message: string, requestId?: string }` | 오류 |
 
 ### 에러 코드
@@ -87,6 +87,7 @@ CORS 허용 Origin: `https://groomingonline.site`, `https://*.vercel.app`(미리
 | `NOT_ENOUGH_STAMINA` | 체력 부족 |
 | `PET_NOT_ACTIVE` | 엔딩 이후 |
 | `SETTLEMENT_PENDING` | 정산 확인 전 행동 요청 |
+| `SENIOR_CHOICE_PENDING` | 노년기 선택 전 행동 요청 |
 | `INTERNAL` | 서버 오류 |
 
 ### 신뢰성 규칙
@@ -107,7 +108,9 @@ export type Stage = 'infant' | 'growing' | 'mature' | 'senior';
 export type Slot = 'morning' | 'afternoon';
 export type ActionType = 'feed' | 'snack' | 'play' | 'wash' | 'sleep' | 'alone';
 export type ColorTier = 'common' | 'uncommon' | 'rare' | 'legendary';
-export type PetStatus = 'alive' | 'breaking' | 'released' | 'left';
+export type PetStatus = 'alive' | 'breaking' | 'released' | 'left'; // 'breaking'은 쓰지 않음 (GAME_RULES 5장)
+export type SeniorChoice = 'release' | 'continue';
+export type EndingKind = 'released' | 'left';
 
 export interface Pet {
   id: string;
@@ -125,9 +128,19 @@ export interface Pet {
   status: PetStatus;
   skipNextSlot: boolean;
   settlementPending: boolean;
+  seniorPromptPending: boolean; // 노년기 선택 대기 중 (재접속 시 모달 복원)
   hasVoice: boolean;
 }
+
+export interface EndingSummary {
+  days: number;                  // 함께한 일수 = 정산을 마친 날 수
+  friendship: number;            // 엔딩 시점 우정도
+  topAction: ActionType | null;  // 거부되지 않은 행동 중 가장 많이 한 것
+}
 ```
+
+- 메시지 인터페이스(`StateMessage`, `SeniorChoiceMessage`, `SeniorPromptMessage`, `EndingMessage`, `ErrorMessage`)도 `types.ts`에 두고, `messages.ts`의 zod 스키마는 `satisfies z.ZodType<…>`로 같은 모양임을 컴파일 시점에 확인한다.
+- SQLite에 이미 저장된 펫 JSON에 새 필드가 없으면 서버가 읽을 때 기본값(`seniorPromptPending: false`)을 채운다.
 
 ### 6.2 PetRoom SQLite
 

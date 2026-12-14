@@ -1,5 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { mulberry32, rollPet, type Pet } from '@grooming/shared';
+import { timingSafeEqual } from './auth.js';
+import { SqlPetStore } from './db.js';
 
 export interface InitPetPayload {
   petId: string;
@@ -8,6 +10,10 @@ export interface InitPetPayload {
   face: { mime: string; bytes: Uint8Array };
   voice: { mime: string; bytes: Uint8Array } | null;
 }
+
+export type DeletePetResult = 'deleted' | 'notFound' | 'unauthorized';
+
+const WS_CLOSE_NORMAL = 1000;
 
 export class PetRoom extends DurableObject {
   private initialized = false;
@@ -87,6 +93,23 @@ export class PetRoom extends DurableObject {
     }
 
     return { pet };
+  }
+
+  /** 토큰 해시가 맞으면 펫·파일·기록을 모두 지우고 열린 연결을 닫는다 (엔딩 후 새로 시작) */
+  async deletePet(tokenHash: string): Promise<DeletePetResult> {
+    const store = new SqlPetStore(this.ctx.storage.sql);
+    if (!store.hasPetTable()) return 'notFound';
+
+    const storedHash = store.loadTokenHash();
+    if (storedHash === null) return 'notFound';
+    if (!timingSafeEqual(storedHash, tokenHash)) return 'unauthorized';
+
+    for (const ws of this.ctx.getWebSockets()) {
+      ws.close(WS_CLOSE_NORMAL, 'pet deleted');
+    }
+    await this.ctx.storage.deleteAll();
+    this.initialized = false;
+    return 'deleted';
   }
 
   async getAsset(kind: 'face' | 'voice'): Promise<{ mime: string; data: ArrayBuffer } | null> {

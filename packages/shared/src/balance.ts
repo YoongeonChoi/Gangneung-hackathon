@@ -59,7 +59,16 @@ export const BALANCE = {
   mood: {
     happyMin: 60,
     annoyedBelow: 40,
+    // TODO(A): GAME_RULES 10장 "결정 필요" — 멘헤라 후 떠날 때까지 정산 수 (임시 3회)
+    leaveAfterBrokenSettlements: 3,
   },
+  stages: {
+    infantUntil: 20,
+    growingUntil: 60,
+    matureUntil: 90,
+  },
+  // TODO(A): GAME_RULES 10장 "결정 필요" — 노년기 선택지 주기 (임시 20일)
+  seniorPromptEvery: 20,
   statRange: {
     min: 0,
     max: 100,

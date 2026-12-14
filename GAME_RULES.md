@@ -62,7 +62,7 @@
 | 혼자두기 | `alone` | 오전·오후 | 0 | | +25 | | |
 
 검증 순서 (서버):
-1. 펫 상태가 `alive`가 아니면 → `PET_NOT_ACTIVE`
+1. 펫 상태 검사 (`getActBlocker`): `alive`가 아니면 → `PET_NOT_ACTIVE` / 정산 확인 전이면 → `SETTLEMENT_PENDING` / 노년기 선택 전이면 → `SENIOR_CHOICE_PENDING`. 멘헤라도 `alive`이므로 여기서 막지 않는다.
 2. `skipNextSlot`이 true면 → 이번 일과는 자동 소모, 플래그 해제
 3. 시간 조건 위반 → `WRONG_SLOT`
 4. 체력 부족 (`stamina < 비용`) → `NOT_ENOUGH_STAMINA` (일과 소모 안 함)
@@ -86,7 +86,8 @@ moodScore = 0.35*hunger + 0.30*happiness + 0.20*cleanliness + 0.15*friendship
 - 기분은 행동 직후와 정산 때 다시 계산한다.
 - `annoyedStreak`: 정산 시점에 짜증이면 +1, 아니면 0. 3이 되면 `broken`.
 - `broken`은 되돌릴 수 없다. 스탯이 올라도 유지된다.
-- `broken` 진입 후 정산 3회가 지나면 `status = 'left'` → 떠남 엔딩.
+- `broken` 진입 후 정산 3회가 지나면 `status = 'left'` → 떠남 엔딩. `broken`에 들어간 정산은 세지 않고, 그 뒤 정산마다 `brokenSettlements`를 1 올려 3이 되는 정산에서 떠난다(`advanceBrokenSettlement`).
+- 멘헤라 동안에도 `status`는 `alive`다. 행동은 받되 100% 거부되고, 날은 계속 넘어간다. `PetStatus`의 `'breaking'`은 쓰지 않는다.
 - 화면에는 점수를 숨기고, `annoyedStreak == 2`면 경고 문구를 보여준다.
 
 ### 5.1 짜증 불이익 이벤트 (균등 추첨)
@@ -103,11 +104,11 @@ moodScore = 0.35*hunger + 0.30*happiness + 0.20*cleanliness + 0.15*friendship
 
 1. 하루 감소 적용 (3장 표)
 2. 성장 단계 랜덤 이벤트 추첨 (7.1)
-3. 기분 재계산, `annoyedStreak` 갱신, `broken` 판정 / `broken` 경과 일수 증가
+3. 이미 `broken`이면 `broken` 경과 정산 수 +1, 기준에 닿으면 `status = 'left'` (`advanceBrokenSettlement`) / 아니면 기분 재계산, `annoyedStreak` 갱신, `broken` 판정. 경과 처리를 판정보다 먼저 해야 진입한 정산이 세어지지 않는다.
 4. `day += 1`, 성장 단계 전환 확인
-5. 노년기 선택지 시점이면 `seniorPrompt` 전송
+5. 노년기 선택지 시점이면 `seniorPromptPending = true` (`markSeniorPromptIfDue`, 방금 끝난 날 = `day - 1` 기준)
 6. `slot = 'morning'`
-7. `daily_log` 저장 → `settlement` 메시지 전송
+7. `daily_log` 저장 → `settlement` 메시지 전송 → 5에서 선택 대기가 새로 켜졌으면 `seniorPrompt`, 3에서 떠났으면 `ending { kind: 'left' }` 전송
 
 ## 7. 성장 단계
 
@@ -118,7 +119,9 @@ moodScore = 0.35*hunger + 0.30*happiness + 0.20*cleanliness + 0.15*friendship
 | 성숙기 `mature` | 61~90 | 정산마다 15% |
 | 노년기 `senior` | 91~ | 없음. 노년기 20일째, 40일째…마다 선택지 |
 
-- 노년기 선택지: `release`(방생) → `status = 'released'`, 방생 엔딩 / `continue` → 20일 뒤 다시 질문.
+- 노년기 선택지: 노년기 20일째(day 110)를 마친 정산에서 선택 대기를 켜고, 다음 날 오전에 모달을 띄운다. 40일째(day 130), 60일째…도 같다.
+- 선택 전에는 행동을 받지 않는다(`SENIOR_CHOICE_PENDING`). 재접속하면 `pet.seniorPromptPending`을 보고 모달을 다시 띄운다.
+- `release`(방생) → `status = 'released'`, 방생 엔딩 / `continue` → 20일 뒤 다시 질문.
 
 ### 7.1 발달기·성숙기 랜덤 이벤트 (좋음 50% : 나쁨 50%, 그 안에서 균등)
 
@@ -140,7 +143,17 @@ moodScore = 0.35*hunger + 0.30*happiness + 0.20*cleanliness + 0.15*friendship
 | 떠남 `left` | `broken` 후 정산 3회 | 망가지는 모습 → 울타리 넘어 화면 밖으로 → 떠난 편지 |
 | 방생 `released` | 노년기 선택지에서 방생 | 들판으로 걸어감 → 추억 카드(함께한 일수, 최종 우정도, 가장 많이 한 행동) |
 
-엔딩 후 같은 브라우저에서 새 캐릭터를 만들 수 있다.
+### 8.1 엔딩 요약 (`ending.summary`, `buildEndingSummary`)
+
+| 항목 | 계산 |
+| --- | --- |
+| 함께한 일수 `days` | 정산을 마친 날 수. 엔딩은 항상 정산 직후 오전에 일어나므로 엔딩 시점 `day - 1` |
+| 최종 우정도 `friendship` | 엔딩 시점 `stats.friendship` |
+| 가장 많이 한 행동 `topAction` | 거부되지 않은 행동 중 횟수가 가장 많은 것. 동률이면 `feed → snack → play → wash → sleep → alone` 순서가 앞선 것. 한 번도 없으면 `null` |
+
+### 8.2 새로 시작
+
+엔딩 후 같은 브라우저에서 새 캐릭터를 만들 수 있다. "새로 시작"을 누르면 확인을 받은 뒤 `DELETE /pets/:id`로 서버의 펫·사진·울음소리·기록을 지우고, `localStorage['go:pet']`을 비운 뒤 생성 화면으로 간다.
 
 ## 9. balance.ts 기준 형태
 
@@ -181,6 +194,11 @@ export const BALANCE = {
 **확정 (2026-12-13)**
 - 하루는 실제 시간이 아니라 턴 기준: 행동 2회(오전·오후) 후 일과가 끝나면 다음 날로 넘어간다.
 - 행동이 거부되어도 그 일과는 사용한 것으로 본다. 체력은 쓰지 않는다.
+
+**확정 (2026-12-14)**
+- 멘헤라 동안에도 `status`는 `alive`로 둔다. `'breaking'`은 쓰지 않는다.
+- 노년기 선택 전에는 행동을 막는다(`SENIOR_CHOICE_PENDING`). 선택 대기는 `Pet.seniorPromptPending`에 저장한다.
+- 엔딩 후 "새로 시작"은 서버 데이터를 지운다(`DELETE /pets/:id`).
 
 **아직 결정 필요**
 
