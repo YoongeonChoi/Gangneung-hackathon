@@ -4,6 +4,7 @@ import {
   type ActionResultMessage,
   type ActionRule,
   type ActionType,
+  type ConnectionEndingErrorCode,
   type ErrorCode,
   type EventEffect,
   type EventId,
@@ -108,6 +109,21 @@ export const CONNECTION_LABELS = {
   reconnecting: '다시 연결 중',
   closed: '연결 끊김',
 } as const;
+
+/** 서버가 연결을 끝냈을 때 띄우는 창 (DESIGN 3장 접속 정보 오류) */
+export const CONNECTION_ENDED_TEXT: Record<
+  ConnectionEndingErrorCode,
+  { title: string; body: string }
+> = {
+  UNAUTHORIZED: {
+    title: '들어갈 수 없어요',
+    body: `${ERROR_MESSAGES.UNAUTHORIZED}. 이 기기에 저장된 정보로는 이어서 키울 수 없어요.`,
+  },
+  PET_NOT_FOUND: {
+    title: ERROR_MESSAGES.PET_NOT_FOUND,
+    body: '다른 기기에서 새로 시작했거나 기록이 지워졌어요. 새로 키워 주세요.',
+  },
+};
 
 export const WARNING_TEXT = '화가 많이 난 것 같아요. 이대로면 위험해요.';
 export const REFUSED_TEXT = '싫어! 오늘은 안 할래';
