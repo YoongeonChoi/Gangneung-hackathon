@@ -1,5 +1,5 @@
-import { actionTypeSchema, type ActionType, type Pet } from '@grooming/shared';
-import type { EndingStore } from './ending.js';
+import { actionTypeSchema, type ActionType, type GrowthEventId, type Pet } from '@grooming/shared';
+import type { ActionLogEntry, DailyLogEntry, GameStore } from './game.js';
 
 /** 저장된 Pet JSON을 읽는다. 나중에 추가된 필드가 없으면 기본값을 채운다 */
 export function parseStoredPet(json: string): Pet {
@@ -19,9 +19,23 @@ export function toActionCounts(
   return counts;
 }
 
-/** PetRoom SQLite(pet, action_log 테이블) 위의 펫 저장소. 테이블은 PetRoom이 먼저 만든다 */
-export class SqlPetStore implements EndingStore {
-  constructor(private readonly sql: SqlStorage) {}
+type RunInTransaction = <T>(fn: () => T) => T;
+
+const runDirectly: RunInTransaction = (fn) => fn();
+
+/**
+ * PetRoom SQLite(pet, daily_log, action_log 테이블) 위의 펫 저장소. 테이블은 PetRoom이 먼저 만든다.
+ * runInTransaction에는 ctx.storage.transactionSync를 넘긴다.
+ */
+export class SqlPetStore implements GameStore {
+  constructor(
+    private readonly sql: SqlStorage,
+    private readonly runInTransaction: RunInTransaction = runDirectly,
+  ) {}
+
+  transaction<T>(fn: () => T): T {
+    return this.runInTransaction(fn);
+  }
 
   hasPetTable(): boolean {
     return (
@@ -55,5 +69,55 @@ export class SqlPetStore implements EndingStore {
         )
         .toArray(),
     );
+  }
+
+  findActionResponse(requestId: string): string | null {
+    const row = this.sql
+      .exec<{ response: string }>('SELECT response FROM action_log WHERE request_id = ?', requestId)
+      .toArray()[0];
+    return row?.response ?? null;
+  }
+
+  insertActionLog(entry: ActionLogEntry): void {
+    this.sql.exec(
+      `INSERT INTO action_log (request_id, day, slot, action, refused, created_at, response)
+       VALUES (?, ?, ?, ?, ?, ?, '[]')`,
+      entry.requestId,
+      entry.day,
+      entry.slot,
+      entry.action,
+      entry.refused ? 1 : 0,
+      entry.createdAt,
+    );
+  }
+
+  setActionResponse(requestId: string, response: string): void {
+    this.sql.exec('UPDATE action_log SET response = ? WHERE request_id = ?', response, requestId);
+  }
+
+  saveDailyLog(entry: DailyLogEntry): void {
+    this.sql.exec(
+      'INSERT OR REPLACE INTO daily_log (day, before, after, events) VALUES (?, ?, ?, ?)',
+      entry.day,
+      JSON.stringify(entry.before),
+      JSON.stringify(entry.after),
+      JSON.stringify(entry.events),
+    );
+  }
+
+  loadDailyLog(day: number): DailyLogEntry | null {
+    const row = this.sql
+      .exec<{ before: string; after: string; events: string }>(
+        'SELECT before, after, events FROM daily_log WHERE day = ?',
+        day,
+      )
+      .toArray()[0];
+    if (!row) return null;
+    return {
+      day,
+      before: parseStoredPet(row.before),
+      after: parseStoredPet(row.after),
+      events: JSON.parse(row.events) as GrowthEventId[],
+    };
   }
 }

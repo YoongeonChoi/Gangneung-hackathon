@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildLeaveLetter, endingTitle } from './endingCopy.js';
-import { withJosa } from './korean.js';
+import { withJosa, withRo } from './korean.js';
 
 describe('withJosa', () => {
   it('받침 유무에 따라 조사를 고른다', () => {
@@ -13,6 +13,17 @@ describe('withJosa', () => {
   it('한글이 아니면 두 형태를 함께 쓴다', () => {
     expect(withJosa('Max', '이', '가')).toBe('Max이(가)');
     expect(withJosa('', '이', '가')).toBe('이(가)');
+  });
+});
+
+describe('withRo', () => {
+  it('받침이 없거나 ㄹ받침이면 로, 아니면 으로', () => {
+    expect(withRo('행복')).toBe('행복으로');
+    expect(withRo('짜증')).toBe('짜증으로');
+    expect(withRo('분노')).toBe('분노로');
+    expect(withRo('멘헤라')).toBe('멘헤라로');
+    expect(withRo('하늘')).toBe('하늘로');
+    expect(withRo('Max')).toBe('Max(으)로');
   });
 });
 
@@ -34,7 +45,7 @@ describe('엔딩 문구', () => {
   });
 
   it('엔딩 제목에 맞는 조사를 쓴다', () => {
-    expect(endingTitle('left', '멍멍')).toBe('멍멍이 떠났어요');
-    expect(endingTitle('released', '초코')).toBe('초코를 들판으로 보내 주었어요');
+    expect(endingTitle('left', '멍멍')).toBe('멍멍이 떠나버렸어요');
+    expect(endingTitle('released', '초코')).toBe('초코가 들판으로 떠났어요');
   });
 });

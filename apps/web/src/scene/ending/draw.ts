@@ -1,13 +1,26 @@
 import type { PetColor, Stage } from '@grooming/shared';
-import { HEAD_RIG } from '../faceComposite.js';
+import {
+  PET_ARM_ENDS,
+  PET_ARMS,
+  PET_BODY,
+  PET_FACE,
+  PET_FOOT,
+  PET_HEAD,
+  PET_LEGS,
+  PET_OUTLINE,
+  PET_SHADOW,
+  PET_SHADOW_ALPHA,
+  type RoundRect,
+} from '../petShape.js';
 import type { ScenePalette } from './palette.js';
 import { CAGE_RIGHT_X, FLOOR_Y, SCENE_SIZE, type Pose } from './timeline.js';
 
 /** 캐릭터 외곽선 두께 (DESIGN --outline, 1080 기준) */
-const OUTLINE = 4;
-const SHADOW_ALPHA = 0.25;
-const BLUSH_ALPHA = 0.35;
+const OUTLINE = PET_OUTLINE;
 const VIGNETTE_ALPHA = 0.55;
+
+/** 메인 장면 캐릭터(petShape.ts)를 엔딩 장면 크기로 키우는 배율 */
+const PET_DRAW_SCALE = 1.3;
 
 /** P0는 한 세트를 단계별로 크기만 바꿔 쓴다 (DESIGN 5.2) */
 const STAGE_SCALE: Record<Stage, number> = {
@@ -23,13 +36,9 @@ export interface PetLook {
   broken: boolean;
 }
 
-// 캐릭터 로컬 좌표 (발밑 중앙 = 0,0, 위쪽이 음수)
-const BODY = { cy: -125, rx: 190, ry: 135 };
-const HEAD_CY = -330;
-const HEAD_PAD = { x: 54, y: 48 };
-const LEG = { dx: 72, cy: -16, rx: 44, ry: 28 };
-const ARM = { dx: 178, cy: -140, rx: 36, ry: 50, tilt: 0.35 };
-const EAR = { dx: 112, dy: -118, rx: 34, ry: 46, tilt: 0.45 };
+/** petShape 좌표(viewBox) → 발밑 중앙이 원점인 로컬 좌표 */
+const local = (x: number, y: number): [number, number] => [x - PET_FOOT.x, y - PET_FOOT.y];
+const HEAD = { x: PET_HEAD.cx - PET_FOOT.x, y: PET_HEAD.cy - PET_FOOT.y, r: PET_HEAD.r };
 
 function ellipsePath(
   ctx: CanvasRenderingContext2D,
@@ -55,6 +64,12 @@ function fillAndStroke(
   ctx.stroke();
 }
 
+function roundRectPath(ctx: CanvasRenderingContext2D, shape: RoundRect): void {
+  const [x, y] = local(shape.x, shape.y);
+  ctx.beginPath();
+  ctx.roundRect(x, y, shape.width, shape.height, shape.r);
+}
+
 /** 몸 색: hex는 그대로, legendary 무지개·황금은 그라데이션 (DESIGN 5.4) */
 function bodyFill(
   ctx: CanvasRenderingContext2D,
@@ -62,12 +77,12 @@ function bodyFill(
   palette: ScenePalette,
 ): string | CanvasGradient {
   if (color.value === 'rainbow') {
-    const gradient = ctx.createLinearGradient(-BODY.rx, 0, BODY.rx, 0);
+    const gradient = ctx.createLinearGradient(-HEAD.r, 0, HEAD.r, 0);
     palette.rainbow.forEach((stop, i, all) => gradient.addColorStop(i / (all.length - 1), stop));
     return gradient;
   }
   if (color.value === 'gold') {
-    const gradient = ctx.createLinearGradient(0, HEAD_CY - BODY.ry, 0, 0);
+    const gradient = ctx.createLinearGradient(-HEAD.r, 0, HEAD.r, 0);
     gradient.addColorStop(0, palette.goldLight);
     gradient.addColorStop(1, palette.goldDark);
     return gradient;
@@ -75,49 +90,69 @@ function bodyFill(
   return color.value;
 }
 
+/** 사진이 없을 때 기본 얼굴 (메인 장면 PetFigure와 같음). 멘헤라면 입꼬리가 내려간다 */
 function drawPlaceholderFace(
   ctx: CanvasRenderingContext2D,
-  cy: number,
-  rx: number,
-  ry: number,
   broken: boolean,
   palette: ScenePalette,
 ): void {
-  ellipsePath(ctx, 0, cy, rx, ry);
-  ctx.fillStyle = palette.surface;
-  ctx.fill();
-  ctx.fillStyle = palette.ink;
-  ellipsePath(ctx, -rx * 0.35, cy - ry * 0.1, rx * 0.08, ry * 0.1);
-  ctx.fill();
-  ellipsePath(ctx, rx * 0.35, cy - ry * 0.1, rx * 0.08, ry * 0.1);
-  ctx.fill();
   ctx.beginPath();
-  if (broken) {
-    ctx.arc(0, cy + ry * 0.45, rx * 0.18, 1.15 * Math.PI, 1.85 * Math.PI);
-  } else {
-    ctx.arc(0, cy + ry * 0.2, rx * 0.18, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.arc(HEAD.x, HEAD.y, HEAD.r, 0, Math.PI * 2);
+  ctx.fillStyle = palette.petFace;
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(-PET_FOOT.x, -PET_FOOT.y);
+  ctx.fillStyle = palette.petOutline;
+  for (const eye of PET_FACE.eyes) {
+    ellipsePath(ctx, eye.cx, eye.cy, eye.rx, eye.ry);
+    ctx.fill();
   }
+  ctx.fillStyle = palette.petGlint;
+  for (const glint of PET_FACE.glints) {
+    ellipsePath(ctx, glint.cx, glint.cy, glint.r, glint.r);
+    ctx.fill();
+  }
+  if (!broken) {
+    ctx.globalAlpha *= PET_FACE.cheekAlpha;
+    ctx.fillStyle = palette.petCheek;
+    for (const cheek of PET_FACE.cheeks) {
+      ellipsePath(ctx, cheek.cx, cheek.cy, cheek.rx, cheek.ry);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(-PET_FOOT.x, -PET_FOOT.y);
   ctx.lineWidth = OUTLINE;
-  ctx.strokeStyle = palette.ink;
-  ctx.stroke();
+  ctx.strokeStyle = palette.petOutline;
+  ctx.stroke(new Path2D(broken ? PET_FACE.frown : PET_FACE.smile));
+  ctx.restore();
 }
 
+/** 노년기 지팡이: 오른손에서 바닥으로 */
 function drawCane(ctx: CanvasRenderingContext2D, palette: ScenePalette): void {
+  const hand = PET_ARM_ENDS[1].to;
+  const [hx, hy] = local(hand[0], hand[1]);
   ctx.beginPath();
-  ctx.moveTo(ARM.dx + 30, ARM.cy + 20);
-  ctx.lineTo(ARM.dx + 70, 0);
-  ctx.moveTo(ARM.dx + 30, ARM.cy + 20);
-  ctx.quadraticCurveTo(ARM.dx + 10, ARM.cy - 30, ARM.dx - 10, ARM.cy);
+  ctx.moveTo(hx + 6, hy - 18);
+  ctx.lineTo(hx + 30, 0);
+  ctx.moveTo(hx + 6, hy - 18);
+  ctx.quadraticCurveTo(hx - 8, hy - 44, hx - 22, hy - 24);
   ctx.lineCap = 'round';
-  ctx.lineWidth = OUTLINE * 4;
-  ctx.strokeStyle = palette.ink;
+  ctx.lineWidth = OUTLINE * 3;
+  ctx.strokeStyle = palette.petOutline;
   ctx.stroke();
-  ctx.lineWidth = OUTLINE * 2;
+  ctx.lineWidth = OUTLINE * 1.5;
   ctx.strokeStyle = palette.fence;
   ctx.stroke();
 }
 
-/** 컷아웃 캐릭터 한 마리를 pose 위치에 그린다 (그림자 → 다리 → 몸통 → 팔 → 머리 → 얼굴 → 귀 → 소품) */
+/**
+ * 캐릭터 한 마리를 pose 위치에 그린다. 메인 장면과 같은 치비 모양(petShape.ts):
+ * 그림자 → 다리 → 팔 → 몸통 → 머리(얼굴 사진) → 소품
+ */
 export function drawPet(
   ctx: CanvasRenderingContext2D,
   pose: Pose,
@@ -126,10 +161,9 @@ export function drawPet(
   face: CanvasImageSource | null,
   palette: ScenePalette,
 ): void {
-  const scale = pose.scale * STAGE_SCALE[look.stage];
-  const rig = HEAD_RIG.stages[look.stage].faceSlot;
-  const faceCy = HEAD_CY + (rig.cy - HEAD_RIG.stages[look.stage].headAnchor.y);
+  const scale = pose.scale * STAGE_SCALE[look.stage] * PET_DRAW_SCALE;
   const fill = bodyFill(ctx, look.color, palette);
+  const ink = palette.petOutline;
 
   ctx.save();
   ctx.globalAlpha = pose.alpha;
@@ -137,58 +171,49 @@ export function drawPet(
   ctx.scale(scale, scale);
 
   ctx.save();
-  ctx.globalAlpha = pose.alpha * SHADOW_ALPHA;
-  ellipsePath(ctx, 0, 0, BODY.rx * 0.9, 26);
-  ctx.fillStyle = palette.ink;
+  ctx.globalAlpha = pose.alpha * PET_SHADOW_ALPHA;
+  const [sx, sy] = local(PET_SHADOW.cx, PET_SHADOW.cy);
+  ellipsePath(ctx, sx, sy, PET_SHADOW.rx, PET_SHADOW.ry);
+  ctx.fillStyle = ink;
   ctx.fill();
   ctx.restore();
 
   ctx.rotate(pose.rotation);
+  ctx.lineJoin = 'round';
 
-  for (const side of [-1, 1]) {
-    ellipsePath(ctx, side * LEG.dx, LEG.cy, LEG.rx, LEG.ry);
-    fillAndStroke(ctx, fill, palette.ink);
+  for (const leg of PET_LEGS) {
+    roundRectPath(ctx, leg);
+    fillAndStroke(ctx, fill, ink);
   }
-  ellipsePath(ctx, 0, BODY.cy, BODY.rx, BODY.ry);
-  fillAndStroke(ctx, fill, palette.ink);
-  for (const side of [-1, 1]) {
-    ellipsePath(ctx, side * ARM.dx, ARM.cy, ARM.rx, ARM.ry, side * ARM.tilt);
-    fillAndStroke(ctx, fill, palette.ink);
+  ctx.save();
+  ctx.translate(-PET_FOOT.x, -PET_FOOT.y);
+  for (const arm of PET_ARMS) {
+    const path = new Path2D(arm);
+    ctx.fillStyle = fill;
+    ctx.fill(path);
+    ctx.lineWidth = OUTLINE;
+    ctx.strokeStyle = ink;
+    ctx.stroke(path);
   }
-
-  const headRx = rig.rx + HEAD_PAD.x;
-  const headRy = rig.ry + HEAD_PAD.y;
-  for (const side of [-1, 1]) {
-    ellipsePath(ctx, side * EAR.dx, HEAD_CY + EAR.dy, EAR.rx, EAR.ry, side * EAR.tilt);
-    fillAndStroke(ctx, fill, palette.ink);
-  }
-  ellipsePath(ctx, 0, HEAD_CY, headRx, headRy);
-  fillAndStroke(ctx, fill, palette.ink);
+  ctx.restore();
+  roundRectPath(ctx, PET_BODY);
+  fillAndStroke(ctx, fill, ink);
 
   if (face) {
     ctx.save();
-    ellipsePath(ctx, 0, faceCy, rig.rx, rig.ry);
+    ctx.beginPath();
+    ctx.arc(HEAD.x, HEAD.y, HEAD.r, 0, Math.PI * 2);
     ctx.clip();
-    ctx.drawImage(face, -rig.rx, faceCy - rig.ry, rig.rx * 2, rig.ry * 2);
+    ctx.drawImage(face, HEAD.x - HEAD.r, HEAD.y - HEAD.r, HEAD.r * 2, HEAD.r * 2);
     ctx.restore();
   } else {
-    drawPlaceholderFace(ctx, faceCy, rig.rx, rig.ry, look.broken, palette);
+    drawPlaceholderFace(ctx, look.broken, palette);
   }
-  ellipsePath(ctx, 0, faceCy, rig.rx, rig.ry);
+  ctx.beginPath();
+  ctx.arc(HEAD.x, HEAD.y, HEAD.r, 0, Math.PI * 2);
   ctx.lineWidth = OUTLINE;
-  ctx.strokeStyle = palette.ink;
+  ctx.strokeStyle = ink;
   ctx.stroke();
-
-  if (!look.broken) {
-    ctx.save();
-    ctx.globalAlpha = pose.alpha * BLUSH_ALPHA;
-    ctx.fillStyle = palette.blush;
-    for (const side of [-1, 1]) {
-      ellipsePath(ctx, side * rig.rx * 0.72, faceCy + rig.ry * 0.45, rig.rx * 0.2, rig.ry * 0.12);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
 
   if (look.stage === 'senior') drawCane(ctx, palette);
   ctx.restore();

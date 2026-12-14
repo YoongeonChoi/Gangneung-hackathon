@@ -21,12 +21,12 @@
 
 ### 2.1 랜덤 색 (능력 효과 없음, 서버 추첨)
 
-| 등급 `ColorTier` | 확률 | 색 |
-| --- | --- | --- |
-| `common` | 70% | 크림, 회갈색, 연분홍, 하늘색 |
-| `uncommon` | 22% | 민트, 라벤더, 살구 |
-| `rare` | 7% | 먹색, 알비노 흰색 |
-| `legendary` | 1% | 무지개, 황금 |
+| 등급 `ColorTier` | 확률 | 색 | 값 (`BALANCE.colorTiers`, 메인페이지와 같음) |
+| --- | --- | --- | --- |
+| `common` | 70% | 크림, 회갈색, 연분홍, 하늘색 | `#F5E6CC` `#C9B8A6` `#FFD3DC` `#BFE3FF` |
+| `uncommon` | 22% | 민트, 라벤더, 살구 | `#BDEBD0` `#D6C8F5` `#FFCBA8` |
+| `rare` | 7% | 먹색, 알비노 흰색 | `#5A4F4A` `#FFFFFF` |
+| `legendary` | 1% | 무지개, 황금 | `rainbow` `gold` (화면에서 그라데이션) |
 
 ### 2.2 초기 능력치 (서버 추첨, 균등 분포 정수)
 
@@ -70,6 +70,10 @@
 6. 효과 적용 → 기분 재계산 → 짜증이면 불이익 이벤트 추첨
 7. 오전이었다면 오후로, 오후였다면 정산 실행
 
+구현: `applyAction(pet, action, rng)`(`packages/shared/src/engine.ts`). 오류면 펫을 바꾸지 않고 코드만 돌려준다. 2단계 자동 소모는 `refused: true, skipped: true`로 알리며 난수를 쓰지 않는다. 오후 일과면 `needsSettlement: true`를 돌려주고, 서버가 이어서 `settleDay`를 부른다.
+
+난수 사용 순서 (같은 시드 = 같은 결과): 거부 추첨 1회 → 씻기기면 행복 증가량 1회 → 행동 뒤 짜증이면 불이익 발생 1회 → 발생하면 이벤트 고르기 1회. 정산은 발달기·성숙기일 때만 성장 이벤트 발생 1회 → 발생하면 좋음/나쁨 1회 → 이벤트 고르기 1회.
+
 ## 5. 기분
 
 ```
@@ -84,6 +88,7 @@ moodScore = 0.35*hunger + 0.30*happiness + 0.20*cleanliness + 0.15*friendship
 | 멘헤라 `broken` | 정산 시 짜증 3회 연속 | 100% | (연출만) |
 
 - 기분은 행동 직후와 정산 때 다시 계산한다.
+- 불이익 이벤트는 **받아들인 일과**에서 효과를 적용한 뒤 기분이 짜증일 때만 추첨한다. 거부된 일과와 자동 소모된 일과에서는 추첨하지 않는다(4장 검증 순서, 메인페이지 프로토타입과 같음).
 - `annoyedStreak`: 정산 시점에 짜증이면 +1, 아니면 0. 3이 되면 `broken`.
 - `broken`은 되돌릴 수 없다. 스탯이 올라도 유지된다.
 - `broken` 진입 후 정산 3회가 지나면 `status = 'left'` → 떠남 엔딩. `broken`에 들어간 정산은 세지 않고, 그 뒤 정산마다 `brokenSettlements`를 1 올려 3이 되는 정산에서 떠난다(`advanceBrokenSettlement`).
@@ -109,6 +114,10 @@ moodScore = 0.35*hunger + 0.30*happiness + 0.20*cleanliness + 0.15*friendship
 5. 노년기 선택지 시점이면 `seniorPromptPending = true` (`markSeniorPromptIfDue`, 방금 끝난 날 = `day - 1` 기준)
 6. `slot = 'morning'`
 7. `daily_log` 저장 → `settlement` 메시지 전송 → 5에서 선택 대기가 새로 켜졌으면 `seniorPrompt`, 3에서 떠났으면 `ending { kind: 'left' }` 전송
+
+- 1~6단계는 `settleDay(pet, rng)`가, 7단계는 서버가 한다. 떠나는 정산도 4~6단계를 모두 거친다(그래서 엔딩 요약 `days = day - 1`).
+- 정산 뒤 `settlementPending = true`. 클라이언트가 정산 창에서 "다음 날로"를 눌러 `ackSettlement`를 보내야 다음 행동을 받는다.
+- `skipNextSlot`은 정산이 건드리지 않는다. 오후에 우리 탈출 소동이 나면 다음 날 오전 일과가 자동 소모된다.
 
 ## 7. 성장 단계
 
@@ -151,19 +160,27 @@ moodScore = 0.35*hunger + 0.30*happiness + 0.20*cleanliness + 0.15*friendship
 | 최종 우정도 `friendship` | 엔딩 시점 `stats.friendship` |
 | 가장 많이 한 행동 `topAction` | 거부되지 않은 행동 중 횟수가 가장 많은 것. 동률이면 `feed → snack → play → wash → sleep → alone` 순서가 앞선 것. 한 번도 없으면 `null` |
 
-### 8.2 새로 시작
+### 8.2 새로 키우기
 
-엔딩 후 같은 브라우저에서 새 캐릭터를 만들 수 있다. "새로 시작"을 누르면 확인을 받은 뒤 `DELETE /pets/:id`로 서버의 펫·사진·울음소리·기록을 지우고, `localStorage['go:pet']`을 비운 뒤 생성 화면으로 간다.
+엔딩 후 같은 브라우저에서 새 캐릭터를 만들 수 있다. "새로 키우기"를 누르면 확인을 받은 뒤 `DELETE /pets/:id`로 서버의 펫·사진·울음소리·기록을 지우고, `localStorage['go:pet']`을 비운 뒤 생성 화면으로 간다.
 
 ## 9. balance.ts 기준 형태
+
+실제 `packages/shared/src/balance.ts`의 규칙 부분이다(사진·음원 업로드 제한은 생략). 키 이름은 코드가 기준이다.
 
 ```ts
 export const BALANCE = {
   initialStats: {
     hunger: [50, 80], happiness: [50, 80], cleanliness: [50, 80], friendship: [10, 40],
+    stamina: 100,
   },
-  initialStamina: 100,
-  colorTierWeights: { common: 70, uncommon: 22, rare: 7, legendary: 1 },
+  colorTiers: [
+    { tier: 'common', weight: 70, values: ['#F5E6CC', '#C9B8A6', '#FFD3DC', '#BFE3FF'] },
+    { tier: 'uncommon', weight: 22, values: ['#BDEBD0', '#D6C8F5', '#FFCBA8'] },
+    { tier: 'rare', weight: 7, values: ['#5A4F4A', '#FFFFFF'] },
+    { tier: 'legendary', weight: 1, values: ['rainbow', 'gold'] },
+  ],
+  moodWeights: { hunger: 0.35, happiness: 0.3, cleanliness: 0.2, friendship: 0.15 },
   dailyDecay: { hunger: 20, happiness: 8, cleanliness: 8, friendship: 0 },
   actions: {
     feed:  { slots: ['morning', 'afternoon'], stamina: -5,  delta: { hunger: 30, friendship: 3 } },
@@ -175,17 +192,29 @@ export const BALANCE = {
     alone: { slots: ['morning', 'afternoon'], stamina: 0,   delta: { happiness: 25 } },
   },
   mood: {
-    weights: { hunger: 0.35, happiness: 0.3, cleanliness: 0.2, friendship: 0.15 },
-    happyAtLeast: 60,
+    happyMin: 60,
     annoyedBelow: 40,
     refuseChance: { happy: 0, angry: 0.25, annoyed: 0.5, broken: 1 },
     annoyedPenaltyChance: 0.3,
     brokenAfterAnnoyedSettlements: 3,
     leaveAfterBrokenSettlements: 3,
   },
-  stages: { infantUntil: 20, growingUntil: 60, matureUntil: 90 },
+  penaltyEvents: {
+    spillBowl: { hunger: -15 }, mudRoll: { cleanliness: -25 },
+    chewFurniture: { happiness: -10, friendship: -5 }, cryAllNight: { stamina: -20 },
+    escapePen: { skipNextSlot: true },
+  },
   growthEventChance: 0.15,
+  growthEventGoodChance: 0.5,
+  growthEvents: {
+    good: { contestWin: { happiness: 30, friendship: 10 }, snackStash: { hunger: 40 },
+            sunNap: { stamina: 40 }, lapSleep: { friendship: 15 } },
+    bad:  { cold: { stamina: -40 }, shedding: { cleanliness: -40 },
+            catFight: { happiness: -30 }, lost: { friendship: -15, hunger: -20 } },
+  },
+  stages: { infantUntil: 20, growingUntil: 60, matureUntil: 90 },
   seniorPromptEvery: 20,
+  statRange: { min: 0, max: 100 },
 } as const;
 ```
 
@@ -198,7 +227,7 @@ export const BALANCE = {
 **확정 (2026-12-14)**
 - 멘헤라 동안에도 `status`는 `alive`로 둔다. `'breaking'`은 쓰지 않는다.
 - 노년기 선택 전에는 행동을 막는다(`SENIOR_CHOICE_PENDING`). 선택 대기는 `Pet.seniorPromptPending`에 저장한다.
-- 엔딩 후 "새로 시작"은 서버 데이터를 지운다(`DELETE /pets/:id`).
+- 엔딩 후 "새로 키우기"는 서버 데이터를 지운다(`DELETE /pets/:id`).
 
 **아직 결정 필요**
 

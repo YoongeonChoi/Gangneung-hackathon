@@ -1,14 +1,7 @@
 import type { ActionType, EndingSummary } from '@grooming/shared';
 import { withJosa } from './korean.js';
 
-export const ACTION_LABELS: Record<ActionType, string> = {
-  feed: '밥주기',
-  snack: '간식주기',
-  play: '놀아주기',
-  wash: '씻기기',
-  sleep: '재우기',
-  alone: '혼자두기',
-};
+export { ACTION_LABELS } from './gameText.js';
 
 /** 편지에서 쓰는 "~해 준 날들" 표현 */
 const ACTION_MEMORIES: Record<ActionType, string> = {
@@ -50,6 +43,6 @@ export function buildLeaveLetter(name: string, summary: EndingSummary): Letter {
 
 export function endingTitle(kind: 'left' | 'released', name: string): string {
   return kind === 'left'
-    ? `${withJosa(name, '이', '가')} 떠났어요`
-    : `${withJosa(name, '을', '를')} 들판으로 보내 주었어요`;
+    ? `${withJosa(name, '이', '가')} 떠나버렸어요`
+    : `${withJosa(name, '이', '가')} 들판으로 떠났어요`;
 }

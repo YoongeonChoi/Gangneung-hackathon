@@ -1,4 +1,5 @@
 import {
+  ERROR_MESSAGES,
   applySeniorChoice,
   buildEndingSummary,
   getEndingKind,
@@ -41,13 +42,13 @@ export function handleSeniorChoice(
 ): EndingServerMessage[] {
   const pet = store.loadPet();
   if (!pet) {
-    return [{ type: 'error', code: 'INTERNAL', message: '펫을 찾을 수 없습니다.' }];
+    return [{ type: 'error', code: 'INTERNAL', message: ERROR_MESSAGES.INTERNAL }];
   }
 
   const result = applySeniorChoice(pet, choice);
   if (!result.ok) {
     if (result.reason === 'notActive') {
-      return [{ type: 'error', code: 'PET_NOT_ACTIVE', message: '이미 엔딩을 맞은 펫입니다.' }];
+      return [{ type: 'error', code: 'PET_NOT_ACTIVE', message: ERROR_MESSAGES.PET_NOT_ACTIVE }];
     }
     return [{ type: 'state', pet }];
   }

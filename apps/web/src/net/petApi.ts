@@ -48,6 +48,13 @@ export function getPetFaceUrl(petId: string, baseUrl = getDefaultApiBaseUrl()): 
   return `${baseUrl}/pets/${encodeURIComponent(petId)}/face`;
 }
 
+/** WebSocket 주소. http → ws, https → wss */
+export function getPetSocketUrl(petId: string, baseUrl = getDefaultApiBaseUrl()): string {
+  const url = new URL(`${baseUrl}/pets/${encodeURIComponent(petId)}/ws`);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url.toString();
+}
+
 export function getPetVoiceUrl(petId: string, baseUrl = getDefaultApiBaseUrl()): string {
   return `${baseUrl}/pets/${encodeURIComponent(petId)}/voice`;
 }
@@ -80,7 +87,7 @@ export interface RestartOptions {
   fetchImpl?: typeof fetch;
 }
 
-/** 엔딩 후 "새로 시작": 서버 데이터를 지운 뒤에만 로컬 접근 정보를 비운다 */
+/** 엔딩 후 "새로 키우기": 서버 데이터를 지운 뒤에만 로컬 접근 정보를 비운다 */
 export async function restartAfterEnding(options: RestartOptions = {}): Promise<void> {
   const storage = options.storage ?? localStorage;
   const credentials = loadPetCredentials(storage);

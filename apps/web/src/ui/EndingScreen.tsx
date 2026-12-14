@@ -32,7 +32,7 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-/** 엔딩 화면: 연출(떠남/방생) → 편지 또는 추억 카드 → 새로 시작 */
+/** 엔딩 화면: 연출(떠남/방생) → 편지 또는 추억 카드 → 새로 키우기 */
 export function EndingScreen(props: EndingScreenProps): React.ReactElement {
   const { kind, summary, pet, faceUrl, onRestart } = props;
   const [phase, setPhase] = useState<Phase>('scene');
@@ -85,7 +85,7 @@ export function EndingScreen(props: EndingScreenProps): React.ReactElement {
         {phase === 'scene' && (
           <button
             type="button"
-            className="btn btn--ghost ending__skip"
+            className="btn alt ending__skip"
             onClick={() => stageRef.current?.skip()}
           >
             건너뛰기
@@ -190,7 +190,7 @@ function RestartPanel({
     try {
       await onRestart();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '새로 시작하지 못했습니다.');
+      setError(err instanceof Error ? err.message : '기록을 지우지 못했어요.');
       setPending(false);
     }
   }
@@ -198,23 +198,23 @@ function RestartPanel({
   if (!confirming) {
     return (
       <div className="restart">
-        <button type="button" className="btn btn--primary" onClick={() => setConfirming(true)}>
-          새로 시작
+        <button type="button" className="btn" onClick={() => setConfirming(true)}>
+          새로 키우기
         </button>
       </div>
     );
   }
 
   return (
-    <div className="restart restart--confirm" role="group" aria-label="새로 시작 확인">
+    <div className="restart restart--confirm" role="group" aria-label="새로 키우기 확인">
       <p>
-        새로 시작하면 {withJosa(petName, '과', '와')} 함께한 기록, 친구 사진, 울음소리가 서버에서
-        모두 지워져요.
+        새로 키우면 {withJosa(petName, '과', '와')} 함께한 기록, 친구 사진, 울음소리가 서버에서 모두
+        지워져요.
       </p>
       <div className="modal__actions">
         <button
           type="button"
-          className="btn btn--ghost"
+          className="btn alt"
           disabled={pending}
           onClick={() => setConfirming(false)}
         >
@@ -222,11 +222,11 @@ function RestartPanel({
         </button>
         <button
           type="button"
-          className="btn btn--primary"
+          className="btn"
           disabled={pending}
           onClick={() => void handleConfirm()}
         >
-          {pending ? '지우는 중…' : error ? '다시 시도' : '지우고 새로 시작'}
+          {pending ? '지우는 중…' : error ? '다시 시도' : '지우고 새로 키우기'}
         </button>
       </div>
       {error && (

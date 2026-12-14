@@ -51,7 +51,7 @@ export function EndingPreview({
 
   const base: EndingPetInfo =
     kind === 'left'
-      ? { ...PREVIEW_PET, stage: 'mature', color: { tier: 'uncommon', value: '#C9B6E4' } }
+      ? { ...PREVIEW_PET, stage: 'mature', color: { tier: 'uncommon', value: '#D6C8F5' } }
       : PREVIEW_PET;
   const pet = colorOverride ? { ...base, color: colorOverride } : base;
 

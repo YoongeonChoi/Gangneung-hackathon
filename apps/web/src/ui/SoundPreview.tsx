@@ -78,12 +78,12 @@ export function SoundPreview({ onExit }: { onExit: () => void }): React.ReactEle
 
       <section className="card sound-preview__group" aria-label="캐릭터">
         <div className="sound-preview__row">
-          <button type="button" className="btn btn--ghost" onClick={() => sound.playTouch(mood)}>
+          <button type="button" className="btn alt" onClick={() => sound.playTouch(mood)}>
             터치
           </button>
           <button
             type="button"
-            className="btn btn--ghost"
+            className="btn alt"
             onClick={() => sound.playAction('feed', mood, true)}
           >
             거부
@@ -94,7 +94,7 @@ export function SoundPreview({ onExit }: { onExit: () => void }): React.ReactEle
             <button
               key={action}
               type="button"
-              className="btn btn--ghost"
+              className="btn alt"
               onClick={() => sound.playAction(action, mood, false)}
             >
               {ACTION_LABELS[action]}
@@ -105,23 +105,23 @@ export function SoundPreview({ onExit }: { onExit: () => void }): React.ReactEle
 
       <section className="card sound-preview__group" aria-label="진행">
         <div className="sound-preview__row">
-          <button type="button" className="btn btn--ghost" onClick={() => sound.playSettle()}>
+          <button type="button" className="btn alt" onClick={() => sound.playSettle()}>
             정산
           </button>
-          <button type="button" className="btn btn--ghost" onClick={() => sound.playEvent(true)}>
+          <button type="button" className="btn alt" onClick={() => sound.playEvent(true)}>
             좋은 이벤트
           </button>
-          <button type="button" className="btn btn--ghost" onClick={() => sound.playEvent(false)}>
+          <button type="button" className="btn alt" onClick={() => sound.playEvent(false)}>
             나쁜 이벤트
           </button>
-          <button type="button" className="btn btn--ghost" onClick={playLeave}>
+          <button type="button" className="btn alt" onClick={playLeave}>
             떠남 엔딩
           </button>
         </div>
         <div className="sound-preview__row">
           <button
             type="button"
-            className="btn btn--primary"
+            className="btn"
 
             onClick={toggleBgm}
           >
@@ -135,7 +135,7 @@ export function SoundPreview({ onExit }: { onExit: () => void }): React.ReactEle
           울음소리: {petCry ? '올린 파일 (음량 맞춤)' : '기본 울음소리'}
         </p>
         <div className="sound-preview__row">
-          <label className="btn btn--ghost sound-preview__file">
+          <label className="btn alt sound-preview__file">
             파일로 바꾸기
             <input
               type="file"
@@ -148,13 +148,13 @@ export function SoundPreview({ onExit }: { onExit: () => void }): React.ReactEle
               }}
             />
           </label>
-          <button type="button" className="btn btn--ghost" onClick={() => void choosePetCry(null)}>
+          <button type="button" className="btn alt" onClick={() => void choosePetCry(null)}>
             기본으로
           </button>
         </div>
       </section>
 
-      <button type="button" className="btn btn--ghost" onClick={onExit}>
+      <button type="button" className="btn alt" onClick={onExit}>
         미리보기 닫기
       </button>
     </div>
