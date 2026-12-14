@@ -96,7 +96,18 @@ export async function deletePet(
   } catch {
     // 본문이 JSON이 아니면 기본 문구를 쓴다
   }
-  throw new Error(message);
+  throw new PetApiError(message, res.status);
+}
+
+/** 서버가 실패로 답한 요청. status로 실패 종류를 가른다 */
+export class PetApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'PetApiError';
+  }
 }
 
 export interface RestartOptions {
@@ -105,12 +116,20 @@ export interface RestartOptions {
   fetchImpl?: typeof fetch;
 }
 
-/** 엔딩 후 "새로 키우기": 서버 데이터를 지운 뒤에만 로컬 접근 정보를 비운다 */
-export async function restartAfterEnding(options: RestartOptions = {}): Promise<void> {
+/**
+ * 이 기기에 저장된 펫을 서버에서 지우고 접근 정보를 비운다 (엔딩 "새로 키우기", F1 처음부터 다시).
+ * 서버 데이터를 지운 뒤에만 비워서 친구 사진이 서버에 남은 채 접근 정보만 사라지지 않게 한다.
+ * 토큰이 맞지 않으면(401) 이 기기로는 지울 수도 이어서 키울 수도 없으니 접근 정보만 비운다
+ */
+export async function deleteSavedPet(options: RestartOptions = {}): Promise<void> {
   const storage = options.storage ?? localStorage;
   const credentials = loadPetCredentials(storage);
   if (credentials) {
-    await deletePet(credentials, options.baseUrl, options.fetchImpl);
+    try {
+      await deletePet(credentials, options.baseUrl, options.fetchImpl);
+    } catch (err) {
+      if (!(err instanceof PetApiError && err.status === 401)) throw err;
+    }
   }
   clearPetCredentials(storage);
 }

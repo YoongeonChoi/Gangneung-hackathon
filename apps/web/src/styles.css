@@ -647,6 +647,11 @@ button {
   transform: translate(-50%, 0);
 }
 
+/* 앱 전체 안내(F1 실패): 모달(7)·소리 버튼(8)보다 위 */
+.toast--app {
+  z-index: 9;
+}
+
 .warn {
   position: absolute;
   left: 4cqw;
