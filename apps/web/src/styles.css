@@ -5,8 +5,37 @@
   --color-ink-soft: #8a7365;
   --color-accent: #ff8a65;
   --color-disabled: #d9cfc6;
+  --color-paper: #fffdf6;
+  --color-overlay: rgba(74, 52, 40, 0.55);
+
+  --stat-hunger: #ffa94d;
+  --stat-happiness: #f783ac;
+  --stat-cleanliness: #74c0fc;
+  --stat-friendship: #b197fc;
+  --stat-stamina: #69db7c;
+
+  --mood-happy: #51cf66;
+  --mood-angry: #ff922b;
+  --mood-annoyed: #fa5252;
+  --mood-broken: #868e96;
+
+  /* 엔딩 장면 (canvas가 getComputedStyle로 읽음) */
+  --scene-wall: #f3e3cf;
+  --scene-floor: #e8cfaf;
+  --scene-fence: #c99a6b;
+  --scene-cushion: #f7c6d0;
+  --scene-sky: #bfe6ff;
+  --scene-sky-low: #fff1d6;
+  --scene-grass: #9bd77a;
+  --scene-grass-dark: #6fb85a;
+  --tint-gold-light: #ffe08a;
+  --tint-gold-dark: #e0a526;
+
   --radius-card: 16px;
+  --radius-pill: 999px;
   --space: 8px;
+  --outline: 4px;
+  --font-display: 'Jua', sans-serif;
   --font-body: 'Pretendard', sans-serif;
 }
 
