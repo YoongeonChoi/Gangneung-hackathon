@@ -6,7 +6,7 @@ import {
   validateVoiceFileClient,
 } from '../media/audioValidator.js';
 import { detectFaceCrop } from '../media/faceDetector.js';
-import { convertHeicIfNeeded } from '../media/heicConverter.js';
+import { convertHeicIfNeeded, imageLoadErrorMessage } from '../media/heicConverter.js';
 import { cropAndEncodeFaceWebp, validateRawImageFile } from '../media/imageProcessor.js';
 import { createPet } from '../net/petApi.js';
 
@@ -104,7 +104,7 @@ export function PetCreateFlow({
       };
       img.onerror = () => {
         URL.revokeObjectURL(url);
-        setError('이미지를 불러올 수 없습니다.');
+        if (reqId === photoRequestIdRef.current) setError(imageLoadErrorMessage(usableFile));
       };
       img.src = url;
     } catch (err) {
