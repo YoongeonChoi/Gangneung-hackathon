@@ -48,6 +48,13 @@ export function getPetFaceUrl(petId: string, baseUrl = getDefaultApiBaseUrl()): 
   return `${baseUrl}/pets/${encodeURIComponent(petId)}/face`;
 }
 
+/** WebSocket 주소. http → ws, https → wss */
+export function getPetSocketUrl(petId: string, baseUrl = getDefaultApiBaseUrl()): string {
+  const url = new URL(`${baseUrl}/pets/${encodeURIComponent(petId)}/ws`);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url.toString();
+}
+
 export function getPetVoiceUrl(petId: string, baseUrl = getDefaultApiBaseUrl()): string {
   return `${baseUrl}/pets/${encodeURIComponent(petId)}/voice`;
 }
