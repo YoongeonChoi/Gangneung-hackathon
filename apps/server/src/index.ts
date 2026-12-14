@@ -1,24 +1,28 @@
-import { createPetFieldsSchema } from '@grooming/shared';
+import { BALANCE, createPetFieldsSchema } from '@grooming/shared';
 import { generateToken, hashToken } from './auth.js';
-import { PetRoom, type InitPetPayload } from './PetRoom.js';
+import { PetRoom } from './PetRoom.js';
 import { UploadValidationError, validateFaceFile, validateVoiceFile } from './validation.js';
 
 export { PetRoom };
 
 export interface Env {
-  PET_ROOM: DurableObjectNamespace;
+  PET_ROOM: DurableObjectNamespace<PetRoom>;
+  ALLOWED_ORIGINS?: string;
 }
 
-const ALLOWED_ORIGINS = new Set(['https://groomingonline.site', 'http://localhost:5173']);
+const DEFAULT_ALLOWED_ORIGINS = ['https://groomingonline.site', 'http://localhost:5173'];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function isAllowedOrigin(origin: string | null): boolean {
+function isAllowedOrigin(origin: string | null, env: Env): boolean {
   if (!origin) return false;
-  if (ALLOWED_ORIGINS.has(origin)) return true;
-  return /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin);
+  const configured = env.ALLOWED_ORIGINS
+    ? env.ALLOWED_ORIGINS.split(',').map((s) => s.trim())
+    : DEFAULT_ALLOWED_ORIGINS;
+  return configured.includes(origin);
 }
 
-function withCors(response: Response, origin: string | null): Response {
-  if (!isAllowedOrigin(origin) || !origin) {
+function withCors(response: Response, origin: string | null, env: Env): Response {
+  if (!isAllowedOrigin(origin, env) || !origin) {
     return response;
   }
   const headers = new Headers(response.headers);
@@ -34,6 +38,11 @@ function withCors(response: Response, origin: string | null): Response {
 }
 
 async function handleCreatePet(request: Request, env: Env): Promise<Response> {
+  const contentLength = Number(request.headers.get('content-length') ?? '0');
+  if (Number.isFinite(contentLength) && contentLength > BALANCE.upload.requestMaxBytes) {
+    return Response.json({ error: '요청 본문이 너무 큽니다.' }, { status: 413 });
+  }
+
   const contentType = request.headers.get('content-type') ?? '';
   if (!contentType.includes('multipart/form-data')) {
     return Response.json(
@@ -62,28 +71,20 @@ async function handleCreatePet(request: Request, env: Env): Promise<Response> {
     const token = generateToken();
     const tokenHash = await hashToken(token);
 
-    const payload: InitPetPayload = {
+    const stub = env.PET_ROOM.get(env.PET_ROOM.idFromName(petId));
+    const result = await stub.init({
       petId,
       name: parsed.data.name,
       tokenHash,
-      face: { mime: face.mime, bytes: Array.from(face.bytes) },
-      voice: voice ? { mime: voice.mime, bytes: Array.from(voice.bytes) } : null,
-    };
-
-    const id = env.PET_ROOM.idFromName(petId);
-    const stub = env.PET_ROOM.get(id);
-    const doRes = await stub.fetch('https://pet-room/init', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      face,
+      voice,
     });
 
-    if (!doRes.ok) {
-      return Response.json({ error: '캐릭터 생성에 실패했습니다.' }, { status: doRes.status });
+    if ('conflict' in result) {
+      return Response.json({ error: '이미 존재하는 펫입니다.' }, { status: 409 });
     }
 
-    const { pet } = (await doRes.json()) as { pet: unknown };
-    return Response.json({ petId, token, pet }, { status: 201 });
+    return Response.json({ petId, token, pet: result.pet }, { status: 201 });
   } catch (err) {
     if (err instanceof UploadValidationError) {
       return Response.json({ error: err.message }, { status: err.status });
@@ -97,28 +98,39 @@ export default {
     const origin = request.headers.get('Origin');
 
     if (request.method === 'OPTIONS') {
-      return withCors(new Response(null, { status: 204 }), origin);
+      return withCors(new Response(null, { status: 204 }), origin, env);
     }
 
     const url = new URL(request.url);
 
     if (request.method === 'POST' && url.pathname === '/pets') {
       const res = await handleCreatePet(request, env);
-      return withCors(res, origin);
+      return withCors(res, origin, env);
     }
 
     const assetMatch = url.pathname.match(/^\/pets\/([^/]+)\/(face|voice)$/);
     if (request.method === 'GET' && assetMatch) {
       const petId = assetMatch[1];
-      const kind = assetMatch[2];
-      if (!petId || !kind) {
-        return withCors(new Response('Not Found', { status: 404 }), origin);
+      const kind = assetMatch[2] as 'face' | 'voice' | undefined;
+      if (!petId || !kind || !UUID_RE.test(petId)) {
+        return withCors(new Response('Not Found', { status: 404 }), origin, env);
       }
       const stub = env.PET_ROOM.get(env.PET_ROOM.idFromName(petId));
-      const res = await stub.fetch(`https://pet-room/${kind}`);
-      return withCors(res, origin);
+      const asset = await stub.getAsset(kind);
+      if (!asset) {
+        return withCors(new Response('Not Found', { status: 404 }), origin, env);
+      }
+
+      const headers = new Headers({
+        'Content-Type': asset.mime,
+        'X-Content-Type-Options': 'nosniff',
+      });
+      if (kind === 'face') {
+        headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+      return withCors(new Response(asset.data, { status: 200, headers }), origin, env);
     }
 
-    return withCors(new Response('Not Found', { status: 404 }), origin);
+    return withCors(new Response('Not Found', { status: 404 }), origin, env);
   },
 };

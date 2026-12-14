@@ -3,7 +3,6 @@ import { BALANCE, type Pet } from '@grooming/shared';
 import { renderFaceCompositePreview } from '../scene/faceComposite.js';
 import {
   getAudioDurationSec,
-  MAX_VOICE_DURATION_SEC,
   validateVoiceFileClient,
 } from '../media/audioValidator.js';
 import { detectFaceCrop } from '../media/faceDetector.js';
@@ -32,6 +31,7 @@ export function PetCreateFlow({ apiBaseUrl, onCreated }: PetCreateFlowProps): Re
 
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const confirmCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const photoRequestIdRef = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -74,19 +74,25 @@ export function PetCreateFlow({ apiBaseUrl, onCreated }: PetCreateFlowProps): Re
       return;
     }
 
+    const reqId = ++photoRequestIdRef.current;
+
     try {
       const usableFile = await convertHeicIfNeeded(rawFile);
+      if (reqId !== photoRequestIdRef.current) return;
       const url = URL.createObjectURL(usableFile);
       const img = new Image();
       img.onload = async () => {
         try {
           const { crop } = await detectFaceCrop(img);
           const webpBlob = await cropAndEncodeFaceWebp(img, crop);
+          if (reqId !== photoRequestIdRef.current) return;
           const nextPreviewUrl = URL.createObjectURL(webpBlob);
           setFaceBlob(webpBlob);
           setFacePreviewUrl(nextPreviewUrl);
         } catch (err) {
-          setError(err instanceof Error ? err.message : '사진 가공에 실패했습니다.');
+          if (reqId === photoRequestIdRef.current) {
+            setError(err instanceof Error ? err.message : '사진 가공에 실패했습니다.');
+          }
         } finally {
           URL.revokeObjectURL(url);
         }
@@ -114,8 +120,8 @@ export function PetCreateFlow({ apiBaseUrl, onCreated }: PetCreateFlowProps): Re
 
     try {
       const duration = await getAudioDurationSec(file);
-      if (duration > MAX_VOICE_DURATION_SEC) {
-        setError(`울음소리는 ${MAX_VOICE_DURATION_SEC}초 이하만 업로드할 수 있습니다.`);
+      if (duration > BALANCE.upload.voiceMaxDurationSec) {
+        setError(`울음소리는 ${BALANCE.upload.voiceMaxDurationSec}초 이하만 업로드할 수 있습니다.`);
         return;
       }
       setVoiceFile(file);

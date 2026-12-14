@@ -6,9 +6,23 @@ export const BALANCE = {
     maxLength: 10,
   },
   upload: {
-    faceMaxBytes: 200 * 1024, // 200KB (클라이언트 256x256 WebP 가공 후)
-    faceAllowedMimes: ['image/webp'] as const,
+    rawImageMaxBytes: 10 * 1024 * 1024, // 10MB
+    rawImageAllowedMimes: [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'image/heic',
+      'image/heif',
+    ] as const,
+    faceOutputSize: 256,
+    faceQualityStart: 0.9,
+    faceQualityMin: 0.4,
+    faceQualityStep: 0.1,
+    faceCropPaddingRatio: 0.25,
+    faceMaxBytes: 200 * 1024, // 200KB
+    faceAllowedMimes: ['image/webp', 'image/jpeg'] as const,
     voiceMaxBytes: 1024 * 1024, // 1MB
+    voiceMaxDurationSec: 5,
     voiceAllowedMimes: [
       'audio/mpeg',
       'audio/mp3',
@@ -21,6 +35,7 @@ export const BALANCE = {
       'audio/ogg',
       'audio/webm',
     ] as const,
+    requestMaxBytes: 1.5 * 1024 * 1024, // 1.5MB
   },
   initialStats: {
     hunger: [50, 80] as const,

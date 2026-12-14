@@ -5,8 +5,8 @@ export interface InitPetPayload {
   petId: string;
   name: string;
   tokenHash: string;
-  face: { mime: string; bytes: number[] };
-  voice: { mime: string; bytes: number[] } | null;
+  face: { mime: string; bytes: Uint8Array };
+  voice: { mime: string; bytes: Uint8Array } | null;
 }
 
 export class PetRoom extends DurableObject {
@@ -33,78 +33,73 @@ export class PetRoom extends DurableObject {
       );
       CREATE TABLE IF NOT EXISTS action_log (
         request_id TEXT PRIMARY KEY,
+        day INTEGER NOT NULL,
+        slot TEXT NOT NULL,
+        action TEXT NOT NULL,
+        refused INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
         response TEXT NOT NULL
       );
     `);
     this.initialized = true;
   }
 
-  async fetch(request: Request): Promise<Response> {
+  async init(payload: InitPetPayload): Promise<{ pet: Pet } | { conflict: true }> {
     this.ensureSchema();
-    const url = new URL(request.url);
+    const existing = this.ctx.storage.sql
+      .exec('SELECT id FROM pet WHERE id = ?', payload.petId)
+      .toArray();
+    if (existing.length > 0) {
+      return { conflict: true };
+    }
 
-    if (request.method === 'POST' && url.pathname === '/init') {
-      const payload = (await request.json()) as InitPetPayload;
-      const existing = this.ctx.storage.sql
-        .exec('SELECT id FROM pet WHERE id = ?', payload.petId)
-        .toArray();
-      if (existing.length > 0) {
-        return Response.json({ error: '이미 존재하는 펫입니다.' }, { status: 409 });
-      }
+    const seedBuf = new Uint32Array(1);
+    crypto.getRandomValues(seedBuf);
+    const rng = mulberry32(seedBuf[0] ?? Date.now());
 
-      const seedBuf = new Uint32Array(1);
-      crypto.getRandomValues(seedBuf);
-      const rng = mulberry32(seedBuf[0] ?? Date.now());
+    const pet: Pet = rollPet({
+      id: payload.petId,
+      name: payload.name,
+      hasVoice: payload.voice !== null,
+      now: Date.now(),
+      rng,
+    });
 
-      const pet: Pet = rollPet({
-        id: payload.petId,
-        name: payload.name,
-        hasVoice: payload.voice !== null,
-        now: Date.now(),
-        rng,
-      });
-
-      this.ctx.storage.sql.exec(
-        'INSERT INTO pet (id, token_hash, data) VALUES (?, ?, ?)',
-        pet.id,
-        payload.tokenHash,
-        JSON.stringify(pet),
-      );
+    this.ctx.storage.sql.exec(
+      'INSERT INTO pet (id, token_hash, data) VALUES (?, ?, ?)',
+      pet.id,
+      payload.tokenHash,
+      JSON.stringify(pet),
+    );
+    this.ctx.storage.sql.exec(
+      'INSERT INTO assets (kind, mime, data) VALUES (?, ?, ?)',
+      'face',
+      payload.face.mime,
+      payload.face.bytes,
+    );
+    if (payload.voice) {
       this.ctx.storage.sql.exec(
         'INSERT INTO assets (kind, mime, data) VALUES (?, ?, ?)',
-        'face',
-        payload.face.mime,
-        new Uint8Array(payload.face.bytes),
+        'voice',
+        payload.voice.mime,
+        payload.voice.bytes,
       );
-      if (payload.voice) {
-        this.ctx.storage.sql.exec(
-          'INSERT INTO assets (kind, mime, data) VALUES (?, ?, ?)',
-          'voice',
-          payload.voice.mime,
-          new Uint8Array(payload.voice.bytes),
-        );
-      }
-
-      return Response.json({ pet }, { status: 201 });
     }
 
-    if (request.method === 'GET' && (url.pathname === '/face' || url.pathname === '/voice')) {
-      const kind = url.pathname.slice(1);
-      const rows = this.ctx.storage.sql
-        .exec<{ mime: string; data: ArrayBuffer }>('SELECT mime, data FROM assets WHERE kind = ?', kind)
-        .toArray();
-      const row = rows[0];
-      if (!row) {
-        return new Response('Not Found', { status: 404 });
-      }
+    return { pet };
+  }
 
-      const headers = new Headers({ 'Content-Type': row.mime });
-      if (kind === 'face') {
-        headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-      }
-      return new Response(row.data, { status: 200, headers });
+  async getAsset(kind: 'face' | 'voice'): Promise<{ mime: string; data: ArrayBuffer } | null> {
+    const tables = this.ctx.storage.sql
+      .exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type='table' AND name='assets'")
+      .toArray();
+    if (tables.length === 0) {
+      return null;
     }
 
-    return new Response('Not Found', { status: 404 });
+    const rows = this.ctx.storage.sql
+      .exec<{ mime: string; data: ArrayBuffer }>('SELECT mime, data FROM assets WHERE kind = ?', kind)
+      .toArray();
+    return rows[0] ?? null;
   }
 }

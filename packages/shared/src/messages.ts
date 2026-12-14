@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { BALANCE } from './balance.js';
 
 export const petNameSchema = z
-  .string()
+  .string({
+    required_error: '이름을 입력해 주세요.',
+    invalid_type_error: '이름은 문자열이어야 합니다.',
+  })
   .transform((v) => v.trim())
   .pipe(
     z

@@ -1,3 +1,4 @@
+import { BALANCE } from '@grooming/shared';
 import type { CropArea } from './imageProcessor.js';
 
 export interface FaceDetectionResult {
@@ -5,9 +6,6 @@ export interface FaceDetectionResult {
   detected: boolean;
 }
 
-/**
- * 이미지 중앙 정사각형 기본 크롭 영역을 계산한다.
- */
 export function getCenterSquareCrop(width: number, height: number): CropArea {
   const size = Math.min(width, height);
   return {
@@ -22,10 +20,6 @@ interface NativeFaceDetector {
   detect(image: CanvasImageSource): Promise<Array<{ boundingBox: DOMRectReadOnly }>>;
 }
 
-/**
- * P1: 브라우저 FaceDetector(또는 MediaPipe Face Detector)가 있으면 얼굴 영역을 자동 탐지하고,
- * 없으면 중앙 정사각형 크롭으로 안전하게 폴백한다.
- */
 export async function detectFaceCrop(
   image: HTMLImageElement,
 ): Promise<FaceDetectionResult> {
@@ -43,7 +37,7 @@ export async function detectFaceCrop(
       const first = faces[0];
       if (first) {
         const box = first.boundingBox;
-        const pad = Math.max(box.width, box.height) * 0.25;
+        const pad = Math.max(box.width, box.height) * BALANCE.upload.faceCropPaddingRatio;
         const size = Math.min(Math.max(box.width, box.height) + pad * 2, width, height);
         const cx = box.x + box.width / 2;
         const cy = box.y + box.height / 2;

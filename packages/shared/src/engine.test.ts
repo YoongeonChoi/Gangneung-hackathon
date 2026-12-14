@@ -37,43 +37,50 @@ describe('rollPet & rollColor', () => {
     }
   });
 
-  it('색상 등급 확률이 70/22/7/1 분포에 근사한다 (10,000회)', () => {
+  it('색상 등급 확률이 70/22/7/1 분포에 ±0.5%p 이내로 수렴한다 (50,000회)', () => {
     const rng = mulberry32(12345);
     const counts = { common: 0, uncommon: 0, rare: 0, legendary: 0 };
-    const trials = 10000;
+    const trials = 50000;
 
     for (let i = 0; i < trials; i += 1) {
       const color = rollColor(rng);
       counts[color.tier] += 1;
     }
 
-    expect(counts.common / trials).toBeCloseTo(0.7, 1);
-    expect(counts.uncommon / trials).toBeCloseTo(0.22, 1);
-    expect(counts.rare / trials).toBeCloseTo(0.07, 1);
-    expect(counts.legendary / trials).toBeCloseTo(0.01, 1);
+    expect(Math.abs(counts.common / trials - 0.7)).toBeLessThan(0.005);
+    expect(Math.abs(counts.uncommon / trials - 0.22)).toBeLessThan(0.005);
+    expect(Math.abs(counts.rare / trials - 0.07)).toBeLessThan(0.005);
+    expect(Math.abs(counts.legendary / trials - 0.01)).toBeLessThan(0.005);
   });
 });
 
 describe('computeMood', () => {
-  it('가중치 점수에 따라 happy / angry / annoyed를 반환한다', () => {
-    expect(computeMood({ hunger: 80, happiness: 80, cleanliness: 80, friendship: 80 })).toBe(
+  it('경계값(60, 40, 39.99)에서 정확한 기분을 반환한다', () => {
+    expect(computeMood({ hunger: 60, happiness: 60, cleanliness: 60, friendship: 60 })).toBe(
       'happy',
     );
-    expect(computeMood({ hunger: 50, happiness: 50, cleanliness: 50, friendship: 50 })).toBe(
+    expect(computeMood({ hunger: 40, happiness: 40, cleanliness: 40, friendship: 40 })).toBe(
       'angry',
     );
-    expect(computeMood({ hunger: 20, happiness: 20, cleanliness: 20, friendship: 20 })).toBe(
-      'annoyed',
-    );
+    // 0.35*39.99 + 0.30*39.99 + 0.20*39.99 + 0.15*39.99 = 39.99 < 40
+    expect(
+      computeMood({ hunger: 39.99, happiness: 39.99, cleanliness: 39.99, friendship: 39.99 }),
+    ).toBe('annoyed');
   });
 });
 
 describe('createPetFieldsSchema', () => {
-  it('이름 앞뒤 공백을 제거하고 1~10자 및 consent=true를 검증한다', () => {
+  it('이름 앞뒤 공백을 제거하고 누락/길이/consent=true를 검증한다', () => {
     const ok = createPetFieldsSchema.safeParse({ name: '  초코  ', consent: 'true' });
     expect(ok.success).toBe(true);
     if (ok.success) {
       expect(ok.data.name).toBe('초코');
+    }
+
+    const missing = createPetFieldsSchema.safeParse({ name: null, consent: 'true' });
+    expect(missing.success).toBe(false);
+    if (!missing.success) {
+      expect(missing.error.issues[0]?.message).toBe('이름은 문자열이어야 합니다.');
     }
 
     expect(createPetFieldsSchema.safeParse({ name: '   ', consent: 'true' }).success).toBe(false);
