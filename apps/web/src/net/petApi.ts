@@ -87,7 +87,7 @@ export interface RestartOptions {
   fetchImpl?: typeof fetch;
 }
 
-/** 엔딩 후 "새로 시작": 서버 데이터를 지운 뒤에만 로컬 접근 정보를 비운다 */
+/** 엔딩 후 "새로 키우기": 서버 데이터를 지운 뒤에만 로컬 접근 정보를 비운다 */
 export async function restartAfterEnding(options: RestartOptions = {}): Promise<void> {
   const storage = options.storage ?? localStorage;
   const credentials = loadPetCredentials(storage);

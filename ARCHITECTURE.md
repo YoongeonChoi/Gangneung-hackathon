@@ -49,7 +49,7 @@ CORS 허용 Origin: `https://groomingonline.site`, `https://*.vercel.app`(미리
 | POST | `/pets` | multipart: `name`, `face`(image/webp ≤200KB), `voice`(audio/* ≤1MB, 선택), `consent=true` | 201 `{ petId, token, pet }` |
 | GET | `/pets/:id/face` | - | image/webp, `Cache-Control: public, max-age=31536000, immutable` |
 | GET | `/pets/:id/voice` | - | audio/*, 없으면 404 |
-| DELETE | `/pets/:id` | 헤더 `Authorization: Bearer <token>` | 204, 펫·파일·기록 전부 삭제 / 401 토큰 없음·불일치 / 404 없는 펫. 엔딩 화면의 "새로 시작"이 부른다 |
+| DELETE | `/pets/:id` | 헤더 `Authorization: Bearer <token>` | 204, 펫·파일·기록 전부 삭제 / 401 토큰 없음·불일치 / 404 없는 펫. 엔딩 화면의 "새로 키우기"가 부른다 |
 | GET | `/pets/:id/ws` | `Upgrade: websocket` | 101 / 426 Upgrade 없음 / 404 없는 펫 / 403 `Origin`이 있는데 허용 목록에 없음. Worker는 `idFromName(petId)`로 찾은 PetRoom에 요청을 그대로 넘기고(CORS로 감싸지 않음), PetRoom이 `ctx.acceptWebSocket`으로 받는다 |
 
 ## 5. WebSocket 메시지

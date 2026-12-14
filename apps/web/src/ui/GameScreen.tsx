@@ -48,7 +48,7 @@ const TOAST_MS = 2200;
 
 export interface GameScreenProps {
   session: GameSession;
-  /** 엔딩 뒤 "새로 시작": 서버 데이터 삭제 → 생성 화면. 실패하면 throw */
+  /** 엔딩 뒤 "새로 키우기": 서버 데이터 삭제 → 생성 화면. 실패하면 throw */
   onRestart: () => Promise<void>;
   /** 접속 정보가 틀릴 때: 이 기기의 접속 정보만 지우고 생성 화면으로 */
   onForget: () => void;

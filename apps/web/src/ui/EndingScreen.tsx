@@ -208,8 +208,8 @@ function RestartPanel({
   return (
     <div className="restart restart--confirm" role="group" aria-label="새로 키우기 확인">
       <p>
-        새로 키우면 {withJosa(petName, '과', '와')} 함께한 기록, 친구 사진, 울음소리가 서버에서
-        모두 지워져요.
+        새로 키우면 {withJosa(petName, '과', '와')} 함께한 기록, 친구 사진, 울음소리가 서버에서 모두
+        지워져요.
       </p>
       <div className="modal__actions">
         <button

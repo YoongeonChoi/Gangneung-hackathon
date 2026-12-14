@@ -143,7 +143,11 @@ export function RoomScene({
   }, [walker, reduced]);
 
   const fx = MOOD_FX[pet.mood];
-  const overlay = evening ? ' overlay--evening' : pet.slot === 'afternoon' ? ' overlay--afternoon' : '';
+  const overlay = evening
+    ? ' overlay--evening'
+    : pet.slot === 'afternoon'
+      ? ' overlay--afternoon'
+      : '';
   // 동작 길이는 petMotion.ts 한 곳에서 정하고 CSS 변수로 넘긴다
   const animStyle = anim
     ? ({

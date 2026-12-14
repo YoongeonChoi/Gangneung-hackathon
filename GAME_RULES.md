@@ -160,9 +160,9 @@ moodScore = 0.35*hunger + 0.30*happiness + 0.20*cleanliness + 0.15*friendship
 | 최종 우정도 `friendship` | 엔딩 시점 `stats.friendship` |
 | 가장 많이 한 행동 `topAction` | 거부되지 않은 행동 중 횟수가 가장 많은 것. 동률이면 `feed → snack → play → wash → sleep → alone` 순서가 앞선 것. 한 번도 없으면 `null` |
 
-### 8.2 새로 시작
+### 8.2 새로 키우기
 
-엔딩 후 같은 브라우저에서 새 캐릭터를 만들 수 있다. "새로 시작"을 누르면 확인을 받은 뒤 `DELETE /pets/:id`로 서버의 펫·사진·울음소리·기록을 지우고, `localStorage['go:pet']`을 비운 뒤 생성 화면으로 간다.
+엔딩 후 같은 브라우저에서 새 캐릭터를 만들 수 있다. "새로 키우기"를 누르면 확인을 받은 뒤 `DELETE /pets/:id`로 서버의 펫·사진·울음소리·기록을 지우고, `localStorage['go:pet']`을 비운 뒤 생성 화면으로 간다.
 
 ## 9. balance.ts 기준 형태
 
@@ -227,7 +227,7 @@ export const BALANCE = {
 **확정 (2026-12-14)**
 - 멘헤라 동안에도 `status`는 `alive`로 둔다. `'breaking'`은 쓰지 않는다.
 - 노년기 선택 전에는 행동을 막는다(`SENIOR_CHOICE_PENDING`). 선택 대기는 `Pet.seniorPromptPending`에 저장한다.
-- 엔딩 후 "새로 시작"은 서버 데이터를 지운다(`DELETE /pets/:id`).
+- 엔딩 후 "새로 키우기"는 서버 데이터를 지운다(`DELETE /pets/:id`).
 
 **아직 결정 필요**
 
