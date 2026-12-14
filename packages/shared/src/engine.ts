@@ -91,6 +91,7 @@ export function rollPet(input: RollPetInput): Pet {
     status: 'alive',
     skipNextSlot: false,
     settlementPending: false,
+    seniorPromptPending: false,
     hasVoice,
   };
 }

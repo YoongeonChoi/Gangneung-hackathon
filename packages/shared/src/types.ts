@@ -5,6 +5,8 @@ export type Slot = 'morning' | 'afternoon';
 export type ActionType = 'feed' | 'snack' | 'play' | 'wash' | 'sleep' | 'alone';
 export type ColorTier = 'common' | 'uncommon' | 'rare' | 'legendary';
 export type PetStatus = 'alive' | 'breaking' | 'released' | 'left';
+export type SeniorChoice = 'release' | 'continue';
+export type EndingKind = Extract<PetStatus, 'released' | 'left'>;
 
 export interface PetColor {
   tier: ColorTier;
@@ -27,6 +29,8 @@ export interface Pet {
   status: PetStatus;
   skipNextSlot: boolean;
   settlementPending: boolean;
+  /** 노년기 선택지를 보냈고 아직 답을 받지 못함. 재접속 시 모달을 다시 띄우는 기준 */
+  seniorPromptPending: boolean;
   hasVoice: boolean;
 }
 
@@ -37,4 +41,49 @@ export type ErrorCode =
   | 'NOT_ENOUGH_STAMINA'
   | 'PET_NOT_ACTIVE'
   | 'SETTLEMENT_PENDING'
+  | 'SENIOR_CHOICE_PENDING'
   | 'INTERNAL';
+
+export interface EndingSummary {
+  /** 함께한 일수 = 정산을 마친 날 수 */
+  days: number;
+  /** 엔딩 시점 우정도 */
+  friendship: number;
+  /** 거부되지 않은 행동 중 가장 많이 한 것. 한 번도 없으면 null */
+  topAction: ActionType | null;
+}
+
+/** localStorage['go:pet']에 저장하는 접근 정보 */
+export interface PetCredentials {
+  petId: string;
+  token: string;
+}
+
+// ── WebSocket 메시지 (zod 스키마는 messages.ts) ──
+
+export interface SeniorChoiceMessage {
+  type: 'seniorChoice';
+  choice: SeniorChoice;
+}
+
+export interface StateMessage {
+  type: 'state';
+  pet: Pet;
+}
+
+export interface SeniorPromptMessage {
+  type: 'seniorPrompt';
+}
+
+export interface EndingMessage {
+  type: 'ending';
+  kind: EndingKind;
+  summary: EndingSummary;
+}
+
+export interface ErrorMessage {
+  type: 'error';
+  code: ErrorCode;
+  message: string;
+  requestId?: string;
+}
