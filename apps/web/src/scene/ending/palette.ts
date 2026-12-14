@@ -1,6 +1,10 @@
 /** 장면 색은 CSS 디자인 토큰에서 읽는다 (DESIGN.md 2장: 하드코딩 hex 금지) */
 const TOKENS = {
   ink: '--color-ink',
+  petOutline: '--pet-outline',
+  petFace: '--pet-face',
+  petCheek: '--pet-cheek',
+  petGlint: '--pet-glint',
   inkSoft: '--color-ink-soft',
   surface: '--color-surface',
   wall: '--scene-wall',
@@ -16,8 +20,8 @@ const TOKENS = {
   blush: '--stat-happiness',
 } as const;
 
-/** 무지개(legendary) 그라데이션: 스탯 색을 무지개 순서로 */
-const RAINBOW_TOKENS = [
+/** 무지개(legendary) 그라데이션: 스탯 색을 무지개 순서로. 메인 장면(PetFigure)도 같이 쓴다 */
+export const RAINBOW_TOKENS = [
   '--stat-happiness',
   '--stat-hunger',
   '--tint-gold-light',
