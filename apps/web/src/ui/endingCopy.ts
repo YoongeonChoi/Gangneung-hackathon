@@ -43,6 +43,6 @@ export function buildLeaveLetter(name: string, summary: EndingSummary): Letter {
 
 export function endingTitle(kind: 'left' | 'released', name: string): string {
   return kind === 'left'
-    ? `${withJosa(name, '이', '가')} 떠났어요`
-    : `${withJosa(name, '을', '를')} 들판으로 보내 주었어요`;
+    ? `${withJosa(name, '이', '가')} 떠나버렸어요`
+    : `${withJosa(name, '이', '가')} 들판으로 떠났어요`;
 }

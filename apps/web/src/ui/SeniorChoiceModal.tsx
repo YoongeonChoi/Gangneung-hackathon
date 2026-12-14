@@ -30,9 +30,9 @@ export function SeniorChoiceModal({
   }, [step]);
 
   return (
-    <div className="modal-backdrop">
+    <div className="modal on">
       <section
-        className="modal card"
+        className="card"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -40,18 +40,16 @@ export function SeniorChoiceModal({
       >
         {step === 'ask' ? (
           <>
-            <h2 id={titleId} className="modal__title">
-              {withJosa(petName, '이', '가')} 나이가 들었어요
-            </h2>
+            <h2 id={titleId}>이제 보내줄까요?</h2>
             <p id={descId}>
-              남은 시간을 넓은 들판에서 자유롭게 보내게 해 줄 수 있어요. 곁에 두고 계속 키워도
-              괜찮아요.
+              함께한 시간이 길어졌어요. {withJosa(petName, '을', '를')} 방생하거나{' '}
+              {BALANCE.seniorPromptEvery}일 더 키울 수 있어요.
             </p>
             <div className="modal__actions">
               <button
                 ref={firstButtonRef}
                 type="button"
-                className="btn btn--primary"
+                className="btn"
                 disabled={pending}
                 onClick={() => setStep('confirmRelease')}
               >
@@ -59,28 +57,23 @@ export function SeniorChoiceModal({
               </button>
               <button
                 type="button"
-                className="btn btn--ghost"
+                className="btn alt"
                 disabled={pending}
                 onClick={() => onChoose('continue')}
               >
                 {pending ? '보내는 중…' : '계속 키우기'}
               </button>
             </div>
-            <p className="modal__hint">
-              계속 키우면 {BALANCE.seniorPromptEvery}일 뒤에 다시 물어봐요.
-            </p>
           </>
         ) : (
           <>
-            <h2 id={titleId} className="modal__title">
-              정말 방생할까요?
-            </h2>
+            <h2 id={titleId}>정말 방생할까요?</h2>
             <p id={descId}>방생하면 다시 데려올 수 없어요. 함께한 날들은 추억 카드로 남아요.</p>
             <div className="modal__actions">
               <button
                 ref={firstButtonRef}
                 type="button"
-                className="btn btn--ghost"
+                className="btn alt"
                 disabled={pending}
                 onClick={() => setStep('ask')}
               >
@@ -88,7 +81,7 @@ export function SeniorChoiceModal({
               </button>
               <button
                 type="button"
-                className="btn btn--primary"
+                className="btn"
                 disabled={pending}
                 onClick={() => onChoose('release')}
               >
