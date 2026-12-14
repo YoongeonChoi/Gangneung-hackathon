@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>그루밍 온라인 · 메인</title>
+<meta name="claude:search" content="턴제 육성 웹 게임의 메인 화면 데모. 오전·오후 일과로 동물을 키우고 스탯 게이지, 행동 버튼, 정산 화면을 누를 수 있다. 크림색 배경의 세로형 다마고치 스타일이며 서버 대신 모의 WebSocket이 동작한다.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
+<style>
+:root{
+  --color-bg:#FFF6E9;--color-surface:#FFFFFF;--color-ink:#4A3428;--color-ink-soft:#8A7365;--color-accent:#FF8A65;--color-disabled:#D9CFC6;
+  --stat-hunger:#FFA94D;--stat-happiness:#F783AC;--stat-cleanliness:#74C0FC;--stat-friendship:#B197FC;--stat-stamina:#69DB7C;
+  --mood-happy:#51CF66;--mood-angry:#FF922B;--mood-annoyed:#FA5252;--mood-broken:#868E96;
+  --radius-card:16px;--radius-pill:999px;--space:8px;
+  --font-display:'Jua','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --font-body:'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  --page:#F3E3CC;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--color-bg:#2B211B;--color-surface:#3A2D25;--color-ink:#FFF0DD;--color-ink-soft:#C9B5A3;--color-disabled:#5A4A40;--page:#1C1511}}
+:root[data-theme="dark"]{--color-bg:#2B211B;--color-surface:#3A2D25;--color-ink:#FFF0DD;--color-ink-soft:#C9B5A3;--color-disabled:#5A4A40;--page:#1C1511}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--page);color:var(--color-ink);font-family:var(--font-body);font-variant-numeric:tabular-nums}
+body{display:flex;justify-content:center;align-items:center;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{position:relative;width:min(100vw,calc(100dvh*9/16));height:min(100dvh,calc(100vw*16/9));container-type:size;background:var(--color-bg);overflow:hidden;display:flex;flex-direction:column}
+/* 1080x1920 기준: 1cqw = 10.8px */
+.hud{flex:0 0 18.75%;padding:2cqw 4cqw;display:flex;flex-direction:column;gap:1.4cqw;background:var(--color-surface);border-bottom:.4cqw solid var(--color-ink)}
+.top{display:flex;align-items:center;gap:2cqw;font-family:var(--font-display);font-size:4.6cqw}
+.top .chip{background:var(--color-bg);border:.4cqw solid var(--color-ink);border-radius:var(--radius-pill);padding:.3cqw 2.4cqw;font-size:3.6cqw}
+.top .grow{flex:1}
+.mood{display:flex;align-items:center;gap:1cqw;font-size:3.6cqw;font-weight:700}
+.mood i{width:3.4cqw;height:3.4cqw;border-radius:50%;background:var(--m,var(--mood-happy));border:.3cqw solid var(--color-ink)}
+.gauges{display:grid;grid-template-columns:1fr 1fr;gap:1.2cqw 3cqw}
+.g{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:1.4cqw;font-size:3.2cqw}
+.g b{font-weight:700}
+.bar{height:2.6cqw;background:var(--color-disabled);border-radius:var(--radius-pill);overflow:hidden}
+.bar span{display:block;height:100%;background:var(--c);border-radius:inherit;transition:width .4s ease}
+.scene{position:relative;flex:1;overflow:hidden;background:linear-gradient(#FFE9CC 0 58%,#EBC79A 58%);}
+.scene::before{content:"";position:absolute;left:0;right:0;top:58%;height:.4cqw;background:var(--color-ink);opacity:.5}
+.pen{position:absolute;left:6%;right:6%;bottom:6%;height:40%;border:.8cqw solid var(--color-ink);border-radius:var(--radius-card);background:repeating-linear-gradient(90deg,transparent 0 7.6%,rgba(74,52,40,.25) 7.6% 8.4%)}
+.overlay{position:absolute;inset:0;pointer-events:none;transition:background .6s}
+.pet{position:absolute;left:50%;bottom:16%;width:56%;transform:translateX(-50%)}
+.pet svg{width:100%;height:auto;overflow:visible;display:block}
+.pet svg *{transform-box:fill-box;transform-origin:50% 90%}
+.pet .wrap{animation:idle 2s ease-in-out infinite}
+.pet .head{animation:tilt 6s ease-in-out infinite}
+.pet[data-a]{--d:0s}
+.pet[data-a] .wrap,.pet[data-a] .head{animation:none}
+.pet[data-a=feed] .wrap{animation:eat 2s ease-in-out .15s}
+.pet[data-a=snack] .wrap{animation:hop 1.5s ease-in-out .15s}
+.pet[data-a=play] .wrap{animation:roll 2.5s ease-in-out .15s}
+.pet[data-a=wash] .wrap{animation:shake 2.5s ease-in-out .15s}
+.pet[data-a=sleep] .wrap{animation:sleepy 2s ease-in-out .15s}
+.pet[data-a=alone] .wrap{animation:roll 2s ease-in-out .15s}
+.pet[data-a=refuse] .head{animation:turn 1.5s ease-in-out .15s}
+.pet[data-m=broken] .wrap{animation:tremble .12s linear infinite;transform:scale(.97)}
+@keyframes idle{50%{transform:scaleY(.96)}}
+@keyframes tilt{0%,70%,100%{transform:rotate(0)}80%{transform:rotate(6deg)}90%{transform:rotate(-6deg)}}
+@keyframes eat{30%,60%{transform:translateY(5%) rotate(5deg)}45%,75%{transform:translateY(0)}}
+@keyframes hop{25%,75%{transform:translateY(-8%)}50%{transform:none}}
+@keyframes roll{25%{transform:translateX(-30%) rotate(-18deg)}60%{transform:translateX(25%) rotate(20deg)}80%{transform:translateX(25%) rotate(85deg)}}
+@keyframes shake{20%,60%{transform:rotate(-8deg)}40%,80%{transform:rotate(8deg)}}
+@keyframes sleepy{40%,80%{transform:scaleY(.9)}}
+@keyframes turn{40%,80%{transform:rotate(-25deg)}}
+@keyframes tremble{50%{translate:.3cqw 0}}
+.fx{position:absolute;left:50%;top:14%;transform:translateX(-50%);font-size:9cqw;opacity:0;transition:opacity .3s}
+.fx.on{opacity:1}
+.broken-scene{filter:saturate(.3)}
+.toast{position:absolute;left:50%;top:4%;transform:translate(-50%,-30%);background:var(--color-surface);border:.4cqw solid var(--color-ink);border-radius:var(--radius-pill);padding:1.4cqw 4cqw;font-family:var(--font-display);font-size:4cqw;opacity:0;transition:.3s;white-space:nowrap}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.warn{position:absolute;left:4cqw;right:4cqw;bottom:2cqw;text-align:center;background:var(--mood-annoyed);color:#fff;border-radius:var(--radius-card);padding:1cqw;font-size:3.4cqw;display:none}
+.warn.on{display:block}
+.actions{flex:0 0 25%;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:2cqw;padding:2.4cqw 4cqw calc(2.4cqw + env(safe-area-inset-bottom,0px));background:var(--color-surface);border-top:.4cqw solid var(--color-ink)}
+.act{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.2cqw;background:var(--color-accent);color:#3A1A0E;border:.4cqw solid var(--color-ink);border-radius:var(--radius-card);min-height:48px;font-family:var(--font-display)}
+.act .ic{font-size:6cqw;line-height:1}.act .nm{font-size:4cqw}.act .co{font-size:3cqw;font-family:var(--font-body);font-weight:700}
+.act .why{font-size:2.6cqw;font-family:var(--font-body)}
+.act:disabled{background:var(--color-disabled);color:var(--color-ink-soft);cursor:not-allowed}
+.act:focus-visible,.btn:focus-visible{outline:.6cqw solid var(--color-ink);outline-offset:.4cqw}
+.modal{position:absolute;inset:0;background:rgba(27,42,74,.55);display:none;align-items:center;justify-content:center;padding:6cqw;z-index:5}
+.modal.on{display:flex}
+.card{width:100%;max-height:100%;overflow:auto;background:var(--color-surface);border:.4cqw solid var(--color-ink);border-radius:var(--radius-card);padding:5cqw;text-align:center}
+.card h2{margin:0 0 2cqw;font-family:var(--font-display);font-weight:400;font-size:7cqw}
+.card p{margin:1cqw 0;font-size:3.8cqw;color:var(--color-ink-soft)}
+.btn{margin-top:3cqw;background:var(--color-accent);color:#3A1A0E;border:.4cqw solid var(--color-ink);border-radius:var(--radius-pill);padding:2cqw 8cqw;font-family:var(--font-display);font-size:5cqw;min-height:48px}
+.btn.alt{background:var(--color-bg);color:var(--color-ink)}
+.rows{text-align:left;margin:2cqw 0}
+.row{display:grid;grid-template-columns:1fr auto auto;gap:2cqw;font-size:4cqw;padding:.8cqw 0;border-bottom:.2cqw dashed var(--color-disabled)}
+.up{color:#2F9E44}.dn{color:#E03131}
+.ev{margin:1cqw 0;padding:2cqw;border-radius:var(--radius-card);background:var(--color-bg);font-size:3.8cqw}
+.title{position:absolute;inset:0;z-index:6;background:var(--color-bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3cqw;padding:8cqw;text-align:center}
+.title h1{margin:0;font-family:var(--font-display);font-weight:400;font-size:13cqw;line-height:1.1}
+.title p{margin:0;color:var(--color-ink-soft);font-size:4cqw}
+.title input{width:70%;font:inherit;font-size:5cqw;text-align:center;padding:2cqw;border:.4cqw solid var(--color-ink);border-radius:var(--radius-card);background:var(--color-surface);color:var(--color-ink)}
+.conn{position:absolute;right:3cqw;bottom:1cqw;font-size:2.6cqw;color:var(--color-ink-soft)}
+@media (prefers-reduced-motion:reduce){.pet *{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="title" id="title">
+    <svg width="30%" viewBox="0 0 120 100" aria-hidden="true"><ellipse cx="60" cy="58" rx="46" ry="36" fill="#F5E6CC" stroke="#4A3428" stroke-width="4"/><circle cx="60" cy="40" r="22" fill="#FFE9CC" stroke="#4A3428" stroke-width="4"/><circle cx="52" cy="40" r="3" fill="#4A3428"/><circle cx="68" cy="40" r="3" fill="#4A3428"/></svg>
+    <h1>그루밍 온라인</h1>
+    <p>친구 얼굴을 한 동물을 하루 두 번의 일과로 키워요</p>
+    <label for="nm" style="font-size:4cqw">이름 (1~10자)</label>
+    <input id="nm" maxlength="10" value="보리" autocomplete="off">
+    <p id="cnt">2 / 10</p>
+    <button class="btn" id="start">시작하기</button>
+  </div>
+  <header class="hud">
+    <div class="top"><span id="name">보리</span><span class="chip" id="day">D+1</span><span class="chip" id="stage">수유기</span><span class="grow"></span><span class="chip" id="slot">오전</span></div>
+    <div class="gauges" id="gauges"></div>
+    <div class="mood" id="mood"><i></i><span></span></div>
+  </header>
+  <main class="scene" id="scene">
+    <div class="pen"></div>
+    <div class="pet" id="pet" data-m="happy"></div>
+    <div class="overlay" id="ov"></div>
+    <div class="fx" id="fx" aria-hidden="true"></div>
+    <div class="toast" id="toast" role="status"></div>
+    <div class="warn" id="warn" role="alert">화가 많이 난 것 같아요. 이대로면 위험해요.</div>
+    <div class="conn" id="conn">연결 중</div>
+  </main>
+  <nav class="actions" id="actions" aria-label="일과"></nav>
+  <div class="modal" id="modal"><div class="card" id="card"></div></div>
+</div>
+<script>
+"use strict";
+/* ===== shared/balance.ts (GAME_RULES.md 9장) ===== */
+const BALANCE={initialStats:{hunger:[50,80],happiness:[50,80],cleanliness:[50,80],friendship:[10,40]},initialStamina:100,
+colorTierWeights:{common:70,uncommon:22,rare:7,legendary:1},dailyDecay:{hunger:20,happiness:8,cleanliness:8,friendship:0},
+actions:{feed:{slots:['morning','afternoon'],stamina:-5,delta:{hunger:30,friendship:3}},snack:{slots:['morning','afternoon'],stamina:-5,delta:{happiness:15,friendship:5}},
+play:{slots:['morning','afternoon'],stamina:-20,delta:{friendship:8}},wash:{slots:['morning','afternoon'],stamina:-35,delta:{friendship:-5},setCleanliness:100,happinessRandom:[0,10]},
+sleep:{slots:['morning'],stamina:60,delta:{}},alone:{slots:['morning','afternoon'],stamina:0,delta:{happiness:25}}},
+mood:{weights:{hunger:.35,happiness:.3,cleanliness:.2,friendship:.15},happyAtLeast:60,annoyedBelow:40,refuseChance:{happy:0,angry:.25,annoyed:.5,broken:1},annoyedPenaltyChance:.3,brokenAfterAnnoyedSettlements:3,leaveAfterBrokenSettlements:3},
+stages:{infantUntil:20,growingUntil:60,matureUntil:90},growthEventChance:.15,seniorPromptEvery:20};
+const COLORS={common:['#F5E6CC','#C9B8A6','#FFD3DC','#BFE3FF'],uncommon:['#BDEBD0','#D6C8F5','#FFCBA8'],rare:['#5A4F4A','#FFFFFF'],legendary:['rainbow','gold']};
+const PENALTY={spillBowl:{hunger:-15},mudRoll:{cleanliness:-25},chewFurniture:{happiness:-10,friendship:-5},cryAllNight:{stamina:-20},escapePen:{skip:1}};
+const GOOD={contestWin:{happiness:30,friendship:10},snackStash:{hunger:40},sunNap:{stamina:40},lapSleep:{friendship:15}};
+const BAD={cold:{stamina:-40},shedding:{cleanliness:-40},catFight:{happiness:-30},lost:{friendship:-15,hunger:-20}};
+const EVENT_NAME={spillBowl:'밥그릇 엎기',mudRoll:'진흙 밭에서 뒹굴기',chewFurniture:'가구 물어뜯기',cryAllNight:'밤새 울기',escapePen:'우리 탈출 소동',contestWin:'동네 뚱보 대회 우승',snackStash:'숨겨둔 간식 창고 발견',sunNap:'햇볕 낮잠',lapSleep:'주인 품에서 잠듦',cold:'감기',shedding:'털갈이 시즌',catFight:'옆집 고양이와 싸움',lost:'우리 탈출 후 길 잃음'};
+const STAT_KEYS=['hunger','happiness','cleanliness','friendship'];
+const STAT_LABEL={hunger:'배부름',happiness:'행복',cleanliness:'청결',friendship:'우정',stamina:'체력'};
+const STAGE_LABEL={infant:'수유기',growing:'발달기',mature:'성숙기',senior:'노년기'};
+const MOOD_LABEL={happy:'행복',angry:'분노',annoyed:'짜증',broken:'멘헤라'};
+const ACT_META={feed:['🍚','밥주기'],snack:['🍪','간식주기'],play:['⚽','놀아주기'],wash:['🫧','씻기기'],sleep:['🛏️','재우기'],alone:['🎵','혼자두기']};
+const ACT_ORDER=['feed','snack','play','wash','sleep','alone'];
+const ANIM_MS={feed:2000,snack:1500,play:2500,wash:2500,sleep:2000,alone:2000,refuse:1500};
+/* ===== shared/engine.ts : 순수 함수 (now, rng는 인자) ===== */
+const clamp=v=>Math.max(0,Math.min(100,Math.round(v)));
+const ri=(rng,[a,b])=>a+Math.floor(rng()*(b-a+1));
+const pick=(rng,arr)=>arr[Math.floor(rng()*arr.length)];
+function mulberry32(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function stageOf(day){const s=BALANCE.stages;return day<=s.infantUntil?'infant':day<=s.growingUntil?'growing':day<=s.matureUntil?'mature':'senior'}
+function computeMood(p){if(p.mood==='broken')return'broken';const w=BALANCE.mood.weights;const s=STAT_KEYS.reduce((a,k)=>a+w[k]*p.stats[k],0);return s>=BALANCE.mood.happyAtLeast?'happy':s>=BALANCE.mood.annoyedBelow?'angry':'annoyed'}
+function rollPet(name,rng,id){let r=rng()*100,tier='legendary',acc=0;for(const [t,w] of Object.entries(BALANCE.colorTierWeights)){acc+=w;if(r<acc){tier=t;break}}
+ const stats={};STAT_KEYS.forEach(k=>stats[k]=ri(rng,BALANCE.initialStats[k]));
+ const p={id,name,createdAt:Date.now(),color:{tier,value:pick(rng,COLORS[tier])},stats,stamina:BALANCE.initialStamina,mood:'happy',annoyedStreak:0,brokenSettlements:0,day:1,slot:'morning',stage:'infant',status:'alive',skipNextSlot:false,settlementPending:false,hasVoice:false};
+ p.mood=computeMood(p);return p}
+function applyDelta(p,d){const n={...p,stats:{...p.stats}};for(const [k,v] of Object.entries(d)){if(k==='skip')n.skipNextSlot=true;else if(k==='stamina')n.stamina=clamp(n.stamina+v);else n.stats[k]=clamp(n.stats[k]+v)}return n}
+function applyAction(pet,action,rng){
+ if(pet.status!=='alive')return{error:'PET_NOT_ACTIVE'};
+ if(pet.settlementPending)return{error:'SETTLEMENT_PENDING'};
+ const A=BALANCE.actions[action];let next={...pet,stats:{...pet.stats}};
+ if(pet.skipNextSlot){next.skipNextSlot=false;return{pet:advance(next),refused:true,deltas:{}}}
+ if(!A.slots.includes(pet.slot))return{error:'WRONG_SLOT'};
+ if(A.stamina<0&&pet.stamina<-A.stamina)return{error:'NOT_ENOUGH_STAMINA'};
+ if(rng()<BALANCE.mood.refuseChance[pet.mood])return{pet:advance(next),refused:true,deltas:{}};
+ const d={...A.delta};if(A.stamina)d.stamina=A.stamina;
+ if(A.happinessRandom)d.happiness=ri(rng,A.happinessRandom);
+ next=applyDelta(next,d);
+ if(A.setCleanliness!=null){d.cleanliness=A.setCleanliness-pet.stats.cleanliness;next.stats.cleanliness=A.setCleanliness}
+ next.mood=computeMood(next);let penaltyEvent;
+ if(next.mood==='annoyed'&&rng()<BALANCE.mood.annoyedPenaltyChance){penaltyEvent=pick(rng,Object.keys(PENALTY));const pd=PENALTY[penaltyEvent];next=applyDelta(next,pd);for(const k in pd)if(k!=='skip')d[k]=(d[k]||0)+pd[k];next.mood=computeMood(next)}
+ const deltas={};for(const k of Object.keys(d))if(pet.stats[k]!==undefined||k==='stamina'){const b=k==='stamina'?pet.stamina:pet.stats[k],a=k==='stamina'?next.stamina:next.stats[k];if(a-b)deltas[k]=a-b}
+ return{pet:advance(next),refused:false,deltas,penaltyEvent}}
+function advance(p){return p.slot==='morning'?{...p,slot:'afternoon'}:p}
+function settleDay(pet,rng){
+ const before=pet;let p={...pet,stats:{...pet.stats}};const events=[];
+ for(const k of STAT_KEYS)p.stats[k]=clamp(p.stats[k]-BALANCE.dailyDecay[k]);
+ if((p.stage==='growing'||p.stage==='mature')&&rng()<BALANCE.growthEventChance){const good=rng()<.5;const set=good?GOOD:BAD;const id=pick(rng,Object.keys(set));events.push(id);p=applyDelta(p,set[id])}
+ const old=p.mood;let m=computeMood(p);
+ if(m==='broken'){p.brokenSettlements+=1}else{p.annoyedStreak=m==='annoyed'?p.annoyedStreak+1:0;if(p.annoyedStreak>=BALANCE.mood.brokenAfterAnnoyedSettlements){m='broken'}}
+ p.mood=m;p.day+=1;const st=stageOf(p.day);const stageChanged=st!==p.stage?st:undefined;p.stage=st;
+ if(p.mood==='broken'&&p.brokenSettlements>=BALANCE.mood.leaveAfterBrokenSettlements)p.status='left';
+ p.slot='morning';p.settlementPending=true;
+ return{pet:p,msg:{day:before.day,before,after:p,events,moodChanged:old!==p.mood,...(stageChanged?{stageChanged}:{})}}}
+/* ===== 모의 서버 (실제 배포에서는 PetRoom이 이 역할) =====
+   클라이언트는 WebSocket 인터페이스(send/onmessage)만 안다. */
+class MockSocket{
+ constructor(){this.rng=mulberry32(Date.now());this.pet=null;this.log={};this.counts={};this.authed=false;this.onmessage=null;this.onopen=null;setTimeout(()=>this.onopen&&this.onopen(),200)}
+ create(name){this.pet=rollPet(name,this.rng,crypto.randomUUID());this.token='demo'}
+ emit(o,ms=120){setTimeout(()=>this.onmessage&&this.onmessage({data:JSON.stringify(o)}),ms)}
+ err(code,message,requestId){this.emit({type:'error',code,message,requestId})}
+ send(raw){const m=JSON.parse(raw);setTimeout(()=>this.handle(m),180)}
+ handle(m){
+  if(m.type==='hello'){if(m.token!==this.token)return this.err('UNAUTHORIZED','토큰이 맞지 않아요');this.authed=true;return this.emit({type:'state',pet:this.pet})}
+  if(!this.authed)return this.err('UNAUTHORIZED','먼저 인증해야 해요');
+  if(m.type==='act'){
+   if(this.log[m.requestId])return this.emit(this.log[m.requestId]);
+   const r=applyAction(this.pet,m.action,this.rng);
+   if(r.error)return this.err(r.error,{WRONG_SLOT:'오전에만 할 수 있어요',NOT_ENOUGH_STAMINA:'체력이 부족해요',SETTLEMENT_PENDING:'정산을 먼저 확인해 주세요',PET_NOT_ACTIVE:'이미 끝난 펫이에요'}[r.error],m.requestId);
+   this.counts[m.action]=(this.counts[m.action]||0)+1;
+   let pet=r.pet;const wasAfternoon=this.pet.slot==='afternoon';let settle=null;
+   if(wasAfternoon){settle=settleDay(pet,this.rng);pet=settle.pet}
+   const res={type:'actionResult',requestId:m.requestId,action:m.action,refused:r.refused,deltas:r.deltas,penaltyEvent:r.penaltyEvent,pet:wasAfternoon?{...r.pet}:pet};
+   this.pet=pet;this.log[m.requestId]=res;this.emit(res);
+   if(settle)this.emit({type:'settlement',...settle.msg},200);return}
+  if(m.type==='ackSettlement'){
+   this.pet={...this.pet,settlementPending:false};
+   if(this.pet.status==='left')return this.emit({type:'ending',kind:'left',summary:this.summary()});
+   this.emit({type:'state',pet:this.pet});
+   const sd=this.pet.day-BALANCE.stages.matureUntil-1;if(sd>0&&sd%BALANCE.seniorPromptEvery===0)this.emit({type:'seniorPrompt'},200);return}
+  if(m.type==='seniorChoice'){if(m.choice==='release'){this.pet={...this.pet,status:'released'};this.emit({type:'ending',kind:'released',summary:this.summary()})}}
+ }
+ summary(){const top=Object.entries(this.counts).sort((a,b)=>b[1]-a[1])[0];return{days:this.pet.day,friendship:this.pet.stats.friendship,topAction:top?top[0]:'feed'}}
+}
+/* ===== web/net : 연결 팩토리 (실서버는 new WebSocket(url) 로 교체) ===== */
+function connect(){return new MockSocket()}
+/* ===== web/store : 서버가 보낸 그대로 저장 + 화면에 보이는 값(shown) ===== */
+const $=id=>document.getElementById(id);
+const S={pet:null,shown:null,busy:false,sock:null,queue:Promise.resolve(),reqs:0};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),2200)}
+/* ===== web/scene : 명령형 장면 (React 상태 밖) ===== */
+function petSVG(c){
+ const fill=c==='rainbow'?'url(#rb)':c==='gold'?'url(#gd)':c;
+ return `<svg viewBox="0 0 400 380" role="img" aria-label="키우는 동물"><defs><linearGradient id="rb"><stop offset="0" stop-color="#FF6B6B"/><stop offset=".25" stop-color="#FFD43B"/><stop offset=".5" stop-color="#69DB7C"/><stop offset=".75" stop-color="#4DABF7"/><stop offset="1" stop-color="#B197FC"/></linearGradient><linearGradient id="gd"><stop offset="0" stop-color="#FFE066"/><stop offset="1" stop-color="#E8A317"/></linearGradient><clipPath id="fc"><ellipse cx="200" cy="130" rx="62" ry="56"/></clipPath></defs>
+ <ellipse cx="200" cy="350" rx="130" ry="18" fill="#4A3428" opacity=".25"/>
+ <g class="wrap" stroke="#4A3428" stroke-width="4" stroke-linejoin="round">
+ <ellipse cx="150" cy="335" rx="34" ry="20" fill="${fill}"/><ellipse cx="250" cy="335" rx="34" ry="20" fill="${fill}"/>
+ <ellipse cx="200" cy="250" rx="125" ry="95" fill="${fill}"/>
+ <ellipse cx="92" cy="262" rx="30" ry="22" fill="${fill}"/><ellipse cx="308" cy="262" rx="30" ry="22" fill="${fill}"/>
+ <g class="head"><ellipse cx="140" cy="62" rx="20" ry="26" fill="${fill}"/><ellipse cx="260" cy="62" rx="20" ry="26" fill="${fill}"/>
+ <ellipse cx="200" cy="130" rx="92" ry="80" fill="${fill}"/>
+ <ellipse cx="200" cy="130" rx="62" ry="56" fill="#FFE9CC"/>
+ <g clip-path="url(#fc)" stroke="none"><circle cx="200" cy="112" r="24" fill="#E8B88A"/><ellipse cx="200" cy="190" rx="52" ry="50" fill="#E8B88A"/><circle cx="188" cy="108" r="4" fill="#4A3428"/><circle cx="212" cy="108" r="4" fill="#4A3428"/></g>
+ <ellipse cx="200" cy="130" rx="62" ry="56" fill="none"/>
+ <ellipse cx="156" cy="160" rx="12" ry="8" fill="#FF8FA3" stroke="none" opacity=".6"/><ellipse cx="244" cy="160" rx="12" ry="8" fill="#FF8FA3" stroke="none" opacity=".6"/></g></g></svg>`}
+const FX={happy:'',angry:'💢',annoyed:'☁️',broken:''};
+function paintScene(p){
+ $('pet').dataset.m=p.mood;$('scene').classList.toggle('broken-scene',p.mood==='broken');
+ const fx=$('fx');fx.textContent=FX[p.mood];fx.classList.toggle('on',!!FX[p.mood]);
+ $('ov').style.background=p.slot==='afternoon'?'rgba(255,179,107,.15)':'transparent';
+}
+function playAnim(name){const el=$('pet');el.dataset.a=name;return sleep(ANIM_MS[name]+150).then(()=>{delete el.dataset.a})}
+/* ===== web/ui ===== */
+function buildStatic(){
+ $('gauges').innerHTML=[...STAT_KEYS,'stamina'].map(k=>`<div class="g" id="g-${k}"><b>${STAT_LABEL[k]}</b><div class="bar" aria-hidden="true"><span style="--c:var(--stat-${k})"></span></div><span class="v"></span></div>`).join('');
+ $('actions').innerHTML=ACT_ORDER.map(a=>`<button class="act" data-a="${a}"><span class="ic" aria-hidden="true">${ACT_META[a][0]}</span><span class="nm">${ACT_META[a][1]}</span><span class="co"></span><span class="why"></span></button>`).join('');
+ $('actions').addEventListener('click',e=>{const b=e.target.closest('.act');if(b&&!b.disabled)doAct(b.dataset.a)})}
+function renderHUD(p){
+ $('name').textContent=p.name;$('day').textContent='D+'+p.day;$('stage').textContent=STAGE_LABEL[p.stage];$('slot').textContent=p.slot==='morning'?'☀ 오전':'🌇 오후';
+ for(const k of [...STAT_KEYS,'stamina']){const v=k==='stamina'?p.stamina:p.stats[k];const g=$('g-'+k);g.querySelector('span span').style.width=v+'%';g.querySelector('.v').textContent=v}
+ const m=$('mood');m.querySelector('i').style.setProperty('--m',`var(--mood-${p.mood})`);m.querySelector('span').textContent=MOOD_LABEL[p.mood];
+ $('warn').classList.toggle('on',p.annoyedStreak===2&&p.mood!=='broken');
+ $('pet').querySelector('svg')||($('pet').innerHTML=petSVG(p.color.value));
+ paintScene(p)}
+function renderButtons(){
+ const p=S.shown;
+ document.querySelectorAll('.act').forEach(b=>{const a=b.dataset.a,A=BALANCE.actions[a];let why='';
+  if(p.status!=='alive')why='종료';else if(!A.slots.includes(p.slot))why='오전에만';else if(A.stamina<0&&p.stamina<-A.stamina)why='체력 부족';
+  b.querySelector('.co').textContent=A.stamina>0?`체력 +${A.stamina}`:`체력 ${A.stamina}`;
+  b.querySelector('.why').textContent=why||'\u00A0';b.disabled=!!why||S.busy||p.settlementPending})}
+function render(){if(!S.shown)return;renderHUD(S.shown);renderButtons()}
+function showModal(html){$('card').innerHTML=html;$('modal').classList.add('on');const b=$('card').querySelector('button');b&&b.focus()}
+function hideModal(){$('modal').classList.remove('on')}
+/* ===== 서버 메시지 처리 (받은 순서대로 큐 처리) ===== */
+function onMessage(ev){const m=JSON.parse(ev.data);S.queue=S.queue.then(()=>handle(m)).catch(console.error)}
+async function handle(m){
+ if(m.type==='state'){S.pet=m.pet;S.shown=m.pet;S.busy=false;render();$('conn').textContent='연결됨'}
+ else if(m.type==='actionResult'){
+  await playAnim(m.refused?'refuse':m.action);
+  S.pet=m.pet;S.shown=m.pet;   // 애니메이션이 끝난 뒤 게이지 갱신
+  if(m.refused)toast('싫어! 오늘은 안 할래');
+  else if(m.penaltyEvent)toast('앗, '+EVENT_NAME[m.penaltyEvent]);
+  else toast(Object.entries(m.deltas).map(([k,v])=>`${STAT_LABEL[k]} ${v>0?'+':''}${v}`).join('  ')||'완료');
+  S.busy=false;render()}
+ else if(m.type==='settlement'){
+  const rows=[...STAT_KEYS].map(k=>{const b=m.before.stats[k],a=m.after.stats[k],d=a-b;return `<div class="row"><span>${STAT_LABEL[k]}</span><span>${b} → ${a}</span><b class="${d>0?'up':d<0?'dn':''}">${d>0?'+':''}${d}</b></div>`}).join('');
+  const ev=m.events.map(e=>`<div class="ev">${EVENT_NAME[e]}</div>`).join('');
+  const extra=(m.moodChanged?`<p>기분이 ${MOOD_LABEL[m.after.mood]}으로 바뀌었어요</p>`:'')+(m.stageChanged?`<p>${STAGE_LABEL[m.stageChanged]}가 되었어요</p>`:'');
+  S.pet=m.after;
+  document.getElementById('ov').style.background='rgba(27,42,74,.45)';
+  showModal(`<h2>${m.day}일째 정산</h2><div class="rows">${rows}</div>${ev}${extra}<button class="btn" id="ack">다음 날로</button>`);
+  $('ack').onclick=()=>{hideModal();S.shown=S.pet;send({type:'ackSettlement',day:m.day});S.busy=true;render()}}
+ else if(m.type==='seniorPrompt'){showModal(`<h2>이제 보내줄까요?</h2><p>함께한 시간이 길어졌어요. 방생하거나 20일 더 키울 수 있어요.</p><button class="btn" id="rel">방생</button><br><button class="btn alt" id="cont">계속 키우기</button>`);
+  $('rel').onclick=()=>{hideModal();send({type:'seniorChoice',choice:'release'})};$('cont').onclick=()=>{hideModal();send({type:'seniorChoice',choice:'continue'})}}
+ else if(m.type==='ending'){const s=m.summary;
+  showModal(m.kind==='released'?`<h2>들판으로 떠났어요</h2><p>함께한 날 ${s.days}일 · 우정도 ${s.friendship}</p><p>가장 많이 한 일: ${ACT_META[s.topAction][1]}</p><button class="btn" onclick="location.reload()">새로 키우기</button>`:`<h2>떠나버렸어요</h2><p>${s.days}일 동안 함께했어요. 빈 우리에 편지가 남아 있어요.</p><button class="btn" onclick="location.reload()">새로 키우기</button>`)}
+ else if(m.type==='error'){S.busy=false;toast(m.message||m.code);render()}
+}
+function send(o){S.sock.send(JSON.stringify(o))}
+function doAct(action){if(S.busy)return;S.busy=true;renderButtons();send({type:'act',action,requestId:crypto.randomUUID()})}
+/* ===== 시작 ===== */
+$('nm').addEventListener('input',e=>{const n=e.target.value.trim().length;$('cnt').textContent=n+' / 10';$('start').disabled=n<1});
+$('start').addEventListener('click',()=>{
+ const name=$('nm').value.trim();if(!name)return;
+ try{(new (window.AudioContext||window.webkitAudioContext)()).resume()}catch(e){}   // 첫 클릭에서 오디오 잠금 해제
+ const sock=connect();S.sock=sock;sock.create(name);sock.onmessage=onMessage;
+ sock.onopen=()=>send({type:'hello',token:sock.token});
+ $('title').style.display='none';buildStatic();$('conn').textContent='연결 중'});
+</script>
+</body>
+</html>
