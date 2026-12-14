@@ -8,6 +8,8 @@ export { PetRoom };
 export interface Env {
   PET_ROOM: DurableObjectNamespace<PetRoom>;
   ALLOWED_ORIGINS?: string;
+  /** 'true'면 WebSocket debug 명령을 처리한다. 로컬 .dev.vars에서만 켠다 */
+  DEBUG?: string;
 }
 
 const DEFAULT_ALLOWED_ORIGINS = ['https://groomingonline.site', 'http://localhost:5173'];
@@ -120,6 +122,23 @@ export default {
     }
 
     const url = new URL(request.url);
+
+    // WebSocket은 CORS 대상이 아니므로 응답을 감싸지 않는다(감싸면 webSocket이 빠진다)
+    const wsMatch = url.pathname.match(/^\/pets\/([^/]+)\/ws$/);
+    if (request.method === 'GET' && wsMatch) {
+      const petId = wsMatch[1];
+      if (!petId || !UUID_RE.test(petId)) {
+        return new Response('Not Found', { status: 404 });
+      }
+      if (origin && !isAllowedOrigin(origin, env)) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+        return new Response('Expected WebSocket', { status: 426 });
+      }
+      const stub = env.PET_ROOM.get(env.PET_ROOM.idFromName(petId));
+      return stub.fetch(request);
+    }
 
     if (request.method === 'POST' && url.pathname === '/pets') {
       const res = await handleCreatePet(request, env);

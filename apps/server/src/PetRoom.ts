@@ -1,7 +1,26 @@
 import { DurableObject } from 'cloudflare:workers';
-import { mulberry32, rollPet, type Pet } from '@grooming/shared';
-import { timingSafeEqual } from './auth.js';
+import {
+  HEARTBEAT_PING,
+  HEARTBEAT_PONG,
+  mulberry32,
+  parseClientMessage,
+  rollPet,
+  type ClientMessage,
+  type Pet,
+  type ServerMessage,
+} from '@grooming/shared';
+import { hashToken, timingSafeEqual } from './auth.js';
 import { SqlPetStore } from './db.js';
+import { handleSeniorChoice } from './ending.js';
+import {
+  errorMessage,
+  handleAckSettlement,
+  handleAct,
+  handleDebug,
+  messagesAfterHello,
+  type GameContext,
+} from './game.js';
+import type { Env } from './index.js';
 
 export interface InitPetPayload {
   petId: string;
@@ -14,9 +33,48 @@ export interface InitPetPayload {
 export type DeletePetResult = 'deleted' | 'notFound' | 'unauthorized';
 
 const WS_CLOSE_NORMAL = 1000;
+const WS_CLOSE_POLICY = 1008;
+/** 연결 뒤 hello를 기다리는 시간 (ARCHITECTURE 5장 신뢰성 규칙) */
+const HELLO_TIMEOUT_MS = 5000;
 
-export class PetRoom extends DurableObject {
+/** 연결마다 붙여 두는 정보. 객체가 잠들었다 깨어나도 남는다 (Hibernation API) */
+interface SocketAttachment {
+  authed: boolean;
+  connectedAt: number;
+}
+
+function readAttachment(ws: WebSocket): SocketAttachment {
+  const value = ws.deserializeAttachment() as SocketAttachment | null;
+  return value ?? { authed: false, connectedAt: 0 };
+}
+
+function sendAll(ws: WebSocket, messages: ServerMessage[]): void {
+  for (const message of messages) {
+    try {
+      ws.send(JSON.stringify(message));
+    } catch {
+      // 이미 닫힌 연결이면 보낼 곳이 없다. 클라이언트가 재연결하면 hello에서 state를 다시 받는다
+      return;
+    }
+  }
+}
+
+function cryptoSeed(): number {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return buf[0] ?? Date.now();
+}
+
+export class PetRoom extends DurableObject<Env> {
   private initialized = false;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // 하트비트는 객체를 깨우지 않고 런타임이 바로 답한다
+    this.ctx.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair(HEARTBEAT_PING, HEARTBEAT_PONG),
+    );
+  }
 
   private ensureSchema(): void {
     if (this.initialized) return;
@@ -59,9 +117,7 @@ export class PetRoom extends DurableObject {
       return { conflict: true };
     }
 
-    const seedBuf = new Uint32Array(1);
-    crypto.getRandomValues(seedBuf);
-    const rng = mulberry32(seedBuf[0] ?? Date.now());
+    const rng = mulberry32(cryptoSeed());
 
     const pet: Pet = rollPet({
       id: payload.petId,
@@ -107,6 +163,7 @@ export class PetRoom extends DurableObject {
     for (const ws of this.ctx.getWebSockets()) {
       ws.close(WS_CLOSE_NORMAL, 'pet deleted');
     }
+    await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
     this.initialized = false;
     return 'deleted';
@@ -121,8 +178,133 @@ export class PetRoom extends DurableObject {
     }
 
     const rows = this.ctx.storage.sql
-      .exec<{ mime: string; data: ArrayBuffer }>('SELECT mime, data FROM assets WHERE kind = ?', kind)
+      .exec<{ mime: string; data: ArrayBuffer }>(
+        'SELECT mime, data FROM assets WHERE kind = ?',
+        kind,
+      )
       .toArray();
     return rows[0] ?? null;
+  }
+
+  // ── WebSocket 게임 루프 (ARCHITECTURE 5장) ──
+
+  private store(): SqlPetStore {
+    return new SqlPetStore(this.ctx.storage.sql, (fn) => this.ctx.storage.transactionSync(fn));
+  }
+
+  private gameContext(): GameContext {
+    return { rng: mulberry32(cryptoSeed()), now: Date.now() };
+  }
+
+  /** GET /pets/:id/ws. Worker가 Upgrade 헤더와 petId를 확인한 뒤 넘긴다 */
+  async fetch(request: Request): Promise<Response> {
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+      return new Response('Expected WebSocket', { status: 426 });
+    }
+    const store = this.store();
+    if (!store.hasPetTable() || !store.loadPet()) {
+      return new Response('Not Found', { status: 404 });
+    }
+    this.ensureSchema();
+
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+    this.ctx.acceptWebSocket(server);
+    const connectedAt = Date.now();
+    server.serializeAttachment({ authed: false, connectedAt } satisfies SocketAttachment);
+    await this.scheduleHelloDeadline(connectedAt + HELLO_TIMEOUT_MS);
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    const message = typeof raw === 'string' ? parseClientMessage(raw) : null;
+    if (!message) {
+      sendAll(ws, [errorMessage('BAD_MESSAGE')]);
+      return;
+    }
+    if (message.type === 'hello') {
+      await this.handleHello(ws, message.token);
+      return;
+    }
+    if (!readAttachment(ws).authed) {
+      sendAll(ws, [errorMessage('UNAUTHORIZED')]);
+      return;
+    }
+
+    try {
+      sendAll(ws, this.handleGameMessage(message));
+    } catch {
+      sendAll(ws, [
+        errorMessage('INTERNAL', message.type === 'act' ? message.requestId : undefined),
+      ]);
+    }
+  }
+
+  async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    try {
+      ws.close(code, reason);
+    } catch {
+      // 1005·1006처럼 보낼 수 없는 코드거나 이미 닫힌 연결
+    }
+  }
+
+  /** hello를 받지 못한 채 시간이 지난 연결을 닫는다 */
+  async alarm(): Promise<void> {
+    const now = Date.now();
+    let next: number | null = null;
+    for (const ws of this.ctx.getWebSockets()) {
+      const attachment = readAttachment(ws);
+      // 이미 닫히는 중인 연결에 close를 부르면 예외가 나고, 알람 전체가 재시도로 밀린다
+      if (attachment.authed || ws.readyState !== WebSocket.OPEN) continue;
+      const deadline = attachment.connectedAt + HELLO_TIMEOUT_MS;
+      if (deadline <= now) {
+        try {
+          ws.close(WS_CLOSE_POLICY, 'hello timeout');
+        } catch {
+          // 닫히는 중에 상태가 바뀐 경우
+        }
+      } else {
+        next = next === null ? deadline : Math.min(next, deadline);
+      }
+    }
+    if (next !== null) await this.ctx.storage.setAlarm(next);
+  }
+
+  private async scheduleHelloDeadline(deadline: number): Promise<void> {
+    const current = await this.ctx.storage.getAlarm();
+    if (current === null || current > deadline) await this.ctx.storage.setAlarm(deadline);
+  }
+
+  private async handleHello(ws: WebSocket, token: string): Promise<void> {
+    const tokenHash = await hashToken(token);
+    const store = this.store();
+    const storedHash = store.hasPetTable() ? store.loadTokenHash() : null;
+    if (storedHash === null || !timingSafeEqual(storedHash, tokenHash)) {
+      sendAll(ws, [errorMessage('UNAUTHORIZED')]);
+      ws.close(WS_CLOSE_POLICY, 'unauthorized');
+      return;
+    }
+    ws.serializeAttachment({
+      authed: true,
+      connectedAt: readAttachment(ws).connectedAt,
+    } satisfies SocketAttachment);
+    sendAll(ws, messagesAfterHello(store));
+  }
+
+  private handleGameMessage(message: Exclude<ClientMessage, { type: 'hello' }>): ServerMessage[] {
+    const store = this.store();
+    switch (message.type) {
+      case 'act':
+        return handleAct(store, message, this.gameContext());
+      case 'ackSettlement':
+        return handleAckSettlement(store, message);
+      case 'seniorChoice':
+        return handleSeniorChoice(store, message.choice);
+      case 'debug':
+        return this.env.DEBUG === 'true'
+          ? handleDebug(store, message)
+          : [errorMessage('BAD_MESSAGE')];
+    }
   }
 }

@@ -50,7 +50,7 @@ CORS 허용 Origin: `https://groomingonline.site`, `https://*.vercel.app`(미리
 | GET | `/pets/:id/face` | - | image/webp, `Cache-Control: public, max-age=31536000, immutable` |
 | GET | `/pets/:id/voice` | - | audio/*, 없으면 404 |
 | DELETE | `/pets/:id` | 헤더 `Authorization: Bearer <token>` | 204, 펫·파일·기록 전부 삭제 / 401 토큰 없음·불일치 / 404 없는 펫. 엔딩 화면의 "새로 시작"이 부른다 |
-| GET | `/pets/:id/ws` | `Upgrade: websocket` | 101 |
+| GET | `/pets/:id/ws` | `Upgrade: websocket` | 101 / 426 Upgrade 없음 / 404 없는 펫 / 403 `Origin`이 있는데 허용 목록에 없음. Worker는 `idFromName(petId)`로 찾은 PetRoom에 요청을 그대로 넘기고(CORS로 감싸지 않음), PetRoom이 `ctx.acceptWebSocket`으로 받는다 |
 
 ## 5. WebSocket 메시지
 
@@ -64,7 +64,7 @@ CORS 허용 Origin: `https://groomingonline.site`, `https://*.vercel.app`(미리
 | `act` | `{ action: ActionType, requestId: string }` | 행동 요청. `requestId`는 UUID |
 | `ackSettlement` | `{ day: number }` | 정산 화면 확인 |
 | `seniorChoice` | `{ choice: 'release' \| 'continue' }` | 노년기 선택. 선택 대기 중(`pet.seniorPromptPending`)이 아니면 서버는 오류 없이 `state`를 다시 보낸다 |
-| `debug` | `{ cmd: 'skipDays', arg: 1~200 }` / `{ cmd: 'setMood', arg: Mood }` / `{ cmd: 'forceEvent', arg: EventId }` | `DEBUG=true` 환경에서만 처리. 아니면 `BAD_MESSAGE`. `skipDays`는 정산을 n번 바로 돌린다(정산 확인 대기는 켜지 않음), `setMood`는 기분만 바꾼다(`broken`이면 `annoyedStreak`도 기준값으로), `forceEvent`는 이벤트 효과를 바로 적용한다. 응답은 `state` |
+| `debug` | `{ cmd: 'skipDays', arg: 1~200 }` / `{ cmd: 'setMood', arg: Mood }` / `{ cmd: 'forceEvent', arg: EventId }` | `DEBUG=true` 환경에서만 처리. 아니면 `BAD_MESSAGE`. `skipDays`는 하루 감소·성장 이벤트 없이 정산을 n번 바로 돌린다(스탯 유지, 기분·멘헤라·떠남·단계·노년기 판정은 그대로, 정산 확인 대기는 켜지 않음, 노년기 선택 시점이나 엔딩에서 멈춤), `setMood`는 기분만 바꾼다(`broken`이면 `annoyedStreak`도 기준값으로), `forceEvent`는 이벤트 효과를 바로 적용한다. 응답은 `state` |
 
 ### 서버 → 클라이언트
 
