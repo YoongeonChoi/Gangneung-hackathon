@@ -140,6 +140,7 @@ export function createGameController(store: GameStore, deps: GameControllerDeps)
           shown: keepShown ? state.shown : pet,
           busy: false,
           seniorSending: false,
+          lastError: null,
           ...settlementClosed,
         });
         if (!loaded) {

@@ -4,6 +4,7 @@ import {
   type ActionResultMessage,
   type ActionRule,
   type ActionType,
+  type ErrorCode,
   type EventId,
   type Mood,
   type Pet,
@@ -100,6 +101,13 @@ export const EVENT_NAMES: Record<EventId, string> = {
 
 export const SLOT_LABELS = { morning: '☀ 오전', afternoon: '🌇 오후' } as const;
 
+export const CONNECTION_LABELS = {
+  connecting: '연결 중',
+  connected: '연결됨',
+  reconnecting: '다시 연결 중',
+  closed: '연결 끊김',
+} as const;
+
 export const WARNING_TEXT = '화가 많이 난 것 같아요. 이대로면 위험해요.';
 export const REFUSED_TEXT = '싫어! 오늘은 안 할래';
 export const SKIPPED_TEXT = '우리 탈출 소동 뒤라 이번 일과는 쉬어요';
@@ -113,7 +121,7 @@ export function gaugeValue(pet: Pet, key: GaugeKey): number {
   return key === 'stamina' ? pet.stamina : pet.stats[key];
 }
 
-function signed(value: number): string {
+export function signed(value: number): string {
   return `${value > 0 ? '+' : ''}${value}`;
 }
 
@@ -136,16 +144,39 @@ export function actionEffectText(action: ActionType): string {
   return parts.join(' · ');
 }
 
+/** 버튼마다 따로 막히는 이유 */
+export type ActionBlockCode = Extract<
+  ErrorCode,
+  'PET_NOT_ACTIVE' | 'WRONG_SLOT' | 'NOT_ENOUGH_STAMINA'
+>;
+
+/** 버튼 아래 작은 글씨 (DESIGN 3.1) */
+export const ACTION_BLOCK_SHORT: Record<ActionBlockCode, string> = {
+  PET_NOT_ACTIVE: '끝났어요',
+  WRONG_SLOT: '오전에만',
+  NOT_ENOUGH_STAMINA: '체력 부족',
+};
+
 /**
  * 버튼을 누를 수 없는 이유 (화면 안내용). 판정은 서버가 다시 한다.
  * 메인페이지와 같은 순서: 끝난 펫 → 시간 → 체력.
  */
-export function actionBlockReason(pet: Pet, action: ActionType): string | null {
+export function actionBlockCode(pet: Pet, action: ActionType): ActionBlockCode | null {
   const rule: ActionRule = BALANCE.actions[action];
-  if (pet.status !== 'alive') return ERROR_MESSAGES.PET_NOT_ACTIVE;
-  if (!rule.slots.includes(pet.slot)) return ERROR_MESSAGES.WRONG_SLOT;
-  if (pet.stamina < Math.max(0, -rule.stamina)) return ERROR_MESSAGES.NOT_ENOUGH_STAMINA;
+  if (pet.status !== 'alive') return 'PET_NOT_ACTIVE';
+  if (!rule.slots.includes(pet.slot)) return 'WRONG_SLOT';
+  if (pet.stamina < Math.max(0, -rule.stamina)) return 'NOT_ENOUGH_STAMINA';
   return null;
+}
+
+export function actionBlockReason(pet: Pet, action: ActionType): string | null {
+  const code = actionBlockCode(pet, action);
+  return code ? ERROR_MESSAGES[code] : null;
+}
+
+/** 버튼 아래 체력 비용: "체력 -5", "체력 +60", "체력 0" */
+export function actionCostText(action: ActionType): string {
+  return `${STAT_LABELS.stamina} ${signed(BALANCE.actions[action].stamina)}`;
 }
 
 /** 정산에서 짜증이 한 번만 더 이어지면 멘헤라가 될 때 경고한다 */

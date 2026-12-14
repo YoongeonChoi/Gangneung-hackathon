@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE, type Pet } from '@grooming/shared';
 import {
+  ACTION_BLOCK_SHORT,
   ACTION_ORDER,
+  actionBlockCode,
   actionBlockReason,
+  actionCostText,
   actionEffectText,
   deltaText,
   isGoodEvent,
@@ -54,6 +57,22 @@ describe('메인 화면 문구', () => {
     expect(actionBlockReason(makePet({ stamina: 19 }), 'play')).toBe('체력이 부족해요');
     expect(actionBlockReason(makePet({ stamina: 0 }), 'alone')).toBeNull();
     expect(actionBlockReason(makePet({ stamina: 0 }), 'sleep')).toBeNull();
+  });
+
+  it('버튼 아래에는 체력 비용, 막혔으면 짧은 이유를 쓴다', () => {
+    expect(ACTION_ORDER.map(actionCostText)).toEqual([
+      '체력 -5',
+      '체력 -5',
+      '체력 -20',
+      '체력 -35',
+      '체력 +60',
+      '체력 0',
+    ]);
+    const code = actionBlockCode(makePet({ slot: 'afternoon' }), 'sleep');
+    expect(code).toBe('WRONG_SLOT');
+    expect(code && ACTION_BLOCK_SHORT[code]).toBe('오전에만');
+    expect(actionBlockCode(makePet({ stamina: 4 }), 'feed')).toBe('NOT_ENOUGH_STAMINA');
+    expect(actionBlockCode(makePet(), 'feed')).toBeNull();
   });
 
   it('짜증이 한 번 더 이어지면 멘헤라가 될 때만 경고한다', () => {
