@@ -33,7 +33,8 @@ import {
   WARNING_TEXT,
   actionBlockCode,
   actionCostText,
-  actionEffectText,
+  actionEffectParts,
+  eventEffectText,
   gaugeValue,
   isGoodEvent,
   shouldWarn,
@@ -69,6 +70,8 @@ export function GameScreen({ session, onRestart, onForget }: GameScreenProps): R
   const locked = useStore(store, selectActionsLocked);
   const seniorOpen = useStore(store, selectSeniorPromptOpen);
   const endingVisible = useStore(store, selectEndingVisible);
+  const actionsRef = useRef<HTMLElement | null>(null);
+  useFocusAfterModal(settlement !== null || seniorOpen, endingVisible, locked, actionsRef);
 
   useEffect(() => {
     session.start();
@@ -79,21 +82,24 @@ export function GameScreen({ session, onRestart, onForget }: GameScreenProps): R
 
   if (!shown) {
     return (
-      <div className="screen screen--center">
+      <main className="screen screen--center">
         <p className="loading" role="status">
           {CONNECTION_LABELS[connection]}…
         </p>
         {unauthorized}
-      </div>
+      </main>
     );
   }
 
   const endingPet = pet ?? shown;
+  // 정산·노년기·엔딩·인증 창이 덮고 있으면 뒤의 게임 화면은 Tab과 화면 읽기에서 뺀다(aria-modal).
+  // 소리 버튼은 창 위에 있어 그대로 쓴다
+  const covered = settlement !== null || seniorOpen || endingVisible || connection === 'closed';
 
   return (
     <>
-      <Hud pet={shown} />
-      <main className={`scene${shown.mood === 'broken' ? ' broken-scene' : ''}`}>
+      <Hud pet={shown} inert={covered} />
+      <main className={`scene${shown.mood === 'broken' ? ' broken-scene' : ''}`} inert={covered}>
         <RoomScene
           pet={shown}
           anim={anim}
@@ -109,7 +115,13 @@ export function GameScreen({ session, onRestart, onForget }: GameScreenProps): R
         )}
         <div className="conn">{CONNECTION_LABELS[connection]}</div>
       </main>
-      <ActionGrid pet={shown} locked={locked} onAct={controller.act} />
+      <ActionGrid
+        ref={actionsRef}
+        pet={shown}
+        locked={locked}
+        inert={covered}
+        onAct={controller.act}
+      />
 
       {settlement && (
         <SettlementModal settlement={settlement} onClose={controller.closeSettlement} />
@@ -138,11 +150,44 @@ export function GameScreen({ session, onRestart, onForget }: GameScreenProps): R
   );
 }
 
-function Hud({ pet }: { pet: Pet }): React.ReactElement {
+/**
+ * 정산·노년기 창이 닫히면 초점이 문서 맨 앞(body)으로 떨어지지 않게 행동 버튼으로 옮긴다.
+ * 닫은 직후에는 서버 응답을 기다리느라 버튼이 잠겨 있으므로, 풀릴 때까지 일과 메뉴에 두었다가 첫 버튼으로 옮긴다.
+ * 엔딩 화면이 덮거나 사용자가 그사이 다른 곳으로 초점을 옮겼으면 그만둔다
+ */
+function useFocusAfterModal(
+  open: boolean,
+  covered: boolean,
+  locked: boolean,
+  menuRef: React.RefObject<HTMLElement | null>,
+): void {
+  const wasOpen = useRef(open);
+  const pending = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !open) pending.current = true;
+    wasOpen.current = open;
+    const menu = menuRef.current;
+    if (!pending.current || open || !menu) return;
+    const active = document.activeElement;
+    if (covered || (active && active !== document.body && active !== menu)) {
+      pending.current = false;
+      return;
+    }
+    const button = menu.querySelector<HTMLButtonElement>('.act:not(:disabled)');
+    if (button) {
+      button.focus();
+      pending.current = false;
+    } else {
+      menu.focus();
+    }
+  }, [open, covered, locked, menuRef]);
+}
+
+function Hud({ pet, inert }: { pet: Pet; inert: boolean }): React.ReactElement {
   return (
-    <header className="hud">
+    <header className="hud" inert={inert}>
       <div className="top">
-        <span className="hud__name">{pet.name}</span>
+        <h1 className="hud__name">{pet.name}</h1>
         <span className="chip">D+{pet.day}</span>
         <span className="chip">{STAGE_LABELS[pet.stage]}</span>
         <span className="grow" />
@@ -202,24 +247,54 @@ function ToastView({ toast }: { toast: Toast | null }): React.ReactElement {
   );
 }
 
-/** 행동 버튼 2×3. 아이콘 + 이름 + 체력 비용(막혔으면 짧은 이유), 자세한 설명은 툴팁 */
+/**
+ * 행동 버튼 2×3. 아이콘 + 이름 + 체력 비용(막혔으면 짧은 이유), 자세한 설명은 툴팁.
+ * 툴팁은 마우스를 올리거나 키보드로 포커스하면 열리고, 마우스가 없는 터치 화면은 `?` 버튼으로 연다
+ */
 function ActionGrid({
+  ref,
   pet,
   locked,
+  inert,
   onAct,
 }: {
+  ref: React.Ref<HTMLElement>;
   pet: Pet;
   locked: boolean;
+  inert: boolean;
   onAct: (action: ActionType) => boolean;
 }): React.ReactElement {
   const baseId = useId();
+  const [openTip, setOpenTip] = useState<ActionType | null>(null);
+  const shownTip = inert ? null : openTip;
+
+  // 열린 툴팁은 `?` 밖을 누르거나 Esc를 누르면 닫는다(행동 버튼을 누르면 닫히고 행동도 한다)
+  useEffect(() => {
+    if (shownTip === null) return;
+    const close = (event: PointerEvent | KeyboardEvent): void => {
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== 'Escape') return;
+      } else if (event.target instanceof Element && event.target.closest('.tip-toggle')) {
+        // `?`를 누른 것은 그 버튼의 onClick이 열고 닫는다
+        return;
+      }
+      setOpenTip(null);
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [shownTip]);
+
   return (
-    <nav className="act-grid" aria-label="일과">
+    <nav ref={ref} className="act-grid" aria-label="일과" tabIndex={-1} inert={inert}>
       {ACTION_ORDER.map((action) => {
         const code = actionBlockCode(pet, action);
         const tipId = `${baseId}-${action}`;
         return (
-          <div className="cell" key={action}>
+          <div className={`cell${shownTip === action ? ' cell--tip-open' : ''}`} key={action}>
             <button
               type="button"
               className="act"
@@ -237,11 +312,27 @@ function ActionGrid({
                 <span className="co">{actionCostText(action)}</span>
               )}
             </button>
+            <button
+              type="button"
+              className="tip-toggle"
+              aria-label={`${ACTION_LABELS[action]} 설명`}
+              aria-expanded={shownTip === action}
+              aria-controls={tipId}
+              onClick={() => setOpenTip((current) => (current === action ? null : action))}
+            >
+              ?
+            </button>
             <div className="tip" id={tipId} role="tooltip">
               <b>{ACTION_LABELS[action]}</b>
               {ACTION_DESCRIPTIONS[action]}
               <br />
-              {actionEffectText(action)}
+              {actionEffectParts(action).map((part, index) => (
+                <React.Fragment key={part}>
+                  {/* 줄은 덩어리 사이(· 뒤)에서만 바뀐다: "체력 -5"의 "-5"만 넘어가지 않게 */}
+                  {index > 0 && '\u00a0· '}
+                  <span className="tip__fx">{part}</span>
+                </React.Fragment>
+              ))}
               {code && <div className="tw">{ERROR_MESSAGES[code]}</div>}
             </div>
           </div>
@@ -291,7 +382,9 @@ function SettlementModal({
         </div>
         {events.map((event) => (
           <div className={`ev ev--${isGoodEvent(event) ? 'good' : 'bad'}`} key={event}>
-            {isGoodEvent(event) ? '좋은 일' : '안 좋은 일'} · {EVENT_NAMES[event]}
+            {isGoodEvent(event) ? '좋은 일' : '안 좋은 일'} · {EVENT_NAMES[event]}{' '}
+            {/* 위 표의 증감은 하루 감소와 이벤트를 합친 값이라, 이벤트 몫을 따로 적는다 */}
+            <span className="ev__fx">{eventEffectText(event)}</span>
           </div>
         ))}
         {moodChanged && <p>기분이 {withRo(MOOD_LABELS[after.mood])} 바뀌었어요</p>}

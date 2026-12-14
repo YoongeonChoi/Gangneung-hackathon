@@ -1,5 +1,6 @@
 import { BALANCE, createPetFieldsSchema } from '@grooming/shared';
 import { generateToken, hashToken, parseBearerToken } from './auth.js';
+import { isAllowedOrigin, parseAllowedOrigins } from './cors.js';
 import { PetRoom } from './PetRoom.js';
 import { UploadValidationError, validateFaceFile, validateVoiceFile } from './validation.js';
 
@@ -12,26 +13,21 @@ export interface Env {
   DEBUG?: string;
 }
 
-const DEFAULT_ALLOWED_ORIGINS = ['https://groomingonline.site', 'http://localhost:5173'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function isAllowedOrigin(origin: string | null, env: Env): boolean {
-  if (!origin) return false;
-  const configured = env.ALLOWED_ORIGINS
-    ? env.ALLOWED_ORIGINS.split(',').map((s) => s.trim())
-    : DEFAULT_ALLOWED_ORIGINS;
-  return configured.includes(origin);
+function originAllowed(origin: string | null, env: Env): boolean {
+  return isAllowedOrigin(origin, parseAllowedOrigins(env.ALLOWED_ORIGINS));
 }
 
 function withCors(response: Response, origin: string | null, env: Env): Response {
-  if (!isAllowedOrigin(origin, env) || !origin) {
-    return response;
-  }
   const headers = new Headers(response.headers);
-  headers.set('Access-Control-Allow-Origin', origin);
-  headers.set('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-  headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  headers.set('Vary', 'Origin');
+  // 허용 여부와 상관없이 Origin마다 응답이 달라지므로, 캐시가 다른 Origin의 응답을 재사용하지 않게 한다
+  headers.append('Vary', 'Origin');
+  if (origin && originAllowed(origin, env)) {
+    headers.set('Access-Control-Allow-Origin', origin);
+    headers.set('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+    headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  }
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -130,7 +126,7 @@ export default {
       if (!petId || !UUID_RE.test(petId)) {
         return new Response('Not Found', { status: 404 });
       }
-      if (origin && !isAllowedOrigin(origin, env)) {
+      if (origin && !originAllowed(origin, env)) {
         return new Response('Forbidden', { status: 403 });
       }
       if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {

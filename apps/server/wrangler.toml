@@ -1,6 +1,8 @@
 name = "grooming-server"
 main = "src/index.ts"
 compatibility_date = "2025-03-01"
+# 배포하면 Cloudflare가 api 서브도메인 DNS와 인증서를 만든다(groomingonline.site 영역이 같은 계정에 있어야 함)
+routes = [{ pattern = "api.groomingonline.site", custom_domain = true }]
 
 [durable_objects]
 bindings = [{ name = "PET_ROOM", class_name = "PetRoom" }]

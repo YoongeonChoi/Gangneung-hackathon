@@ -42,7 +42,11 @@
 ## 4. HTTP API
 
 Base URL: `https://api.groomingonline.site` (로컬 `http://localhost:8787`)
-CORS 허용 Origin: `https://groomingonline.site`, `https://*.vercel.app`(미리보기), `http://localhost:5173`
+CORS 허용 Origin: `https://groomingonline.site`, `https://www.groomingonline.site`, `https://*.vercel.app`(미리보기), `http://localhost:5173`
+
+- 목록은 `apps/server/src/cors.ts`의 `DEFAULT_ALLOWED_ORIGINS`. `*`는 호스트 이름 한 칸(점이 없는 영문·숫자·하이픈)에만 맞는다. `https://a.b.vercel.app`, `http://x.vercel.app`, `https://x.vercel.app.evil.example`은 막힌다.
+- 서버 환경 변수 `ALLOWED_ORIGINS`(쉼표 구분)를 넣으면 기본 목록 대신 그 목록만 쓴다. 예: 미리보기를 우리 프로젝트로 좁히려면 `https://groomingonline.site,https://www.groomingonline.site,https://<Vercel 프로젝트 이름>-*.vercel.app`.
+- WebSocket을 뺀 HTTP 응답에는 허용 여부와 상관없이 `Vary: Origin`을 붙여, 브라우저 캐시가 다른 Origin의 응답을 재사용하지 않게 한다.
 
 | 메서드 | 경로 | 요청 | 응답 |
 | --- | --- | --- | --- |
@@ -182,30 +186,45 @@ CREATE TABLE IF NOT EXISTS action_log (
 | --- | --- | --- |
 | `apps/web/.env.local` | `VITE_API_URL` | `http://localhost:8787` |
 | `apps/web/.env.local` | `VITE_DEBUG` | `true` |
-| Vercel (Production) | `VITE_API_URL` | `https://api.groomingonline.site` |
+| Vercel (Production) | `VITE_API_URL` | `https://api.groomingonline.site` (넣지 않으면 운영 빌드가 이 주소를 쓴다) |
 | `apps/server/.dev.vars` | `DEBUG` | `true` |
-| `wrangler.jsonc` vars | `ALLOWED_ORIGINS` | 쉼표 구분 목록 |
+| `apps/server/wrangler.toml` `[vars]` | `ALLOWED_ORIGINS` | 쉼표 구분 목록. 넣으면 4장의 기본 목록을 대신한다. Cloudflare 대시보드에서 넣은 변수는 다음 `wrangler deploy` 때 지워진다(`keep_vars = true`가 없으면) |
 
 `.env.local`, `.dev.vars`는 커밋하지 않는다. `.env.example`만 커밋한다.
 
-## 8. wrangler 설정 핵심
+`VITE_API_URL`이 없으면 개발 서버(`pnpm --filter web dev`)는 `http://localhost:8787`을, 운영 빌드(`vite build`)는 `https://api.groomingonline.site`를 쓴다(`apps/web/src/net/petApi.ts`의 `resolveApiBaseUrl`). `.env.local`은 운영 빌드에도 읽히므로, 로컬에서 운영용으로 빌드할 때는 `.env.local`의 `VITE_API_URL`을 지우거나 운영 주소로 바꾼다.
 
-```jsonc
-// apps/server/wrangler.jsonc
-{
-  "name": "groomingonline-api",
-  "main": "src/index.ts",
-  "compatibility_date": "2026-12-01",
-  "durable_objects": {
-    "bindings": [{ "name": "PET_ROOM", "class_name": "PetRoom" }]
-  },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PetRoom"] }],
-  "routes": [{ "pattern": "api.groomingonline.site", "custom_domain": true }]
-}
+## 8. 배포 설정 핵심
+
+### Cloudflare (`apps/server/wrangler.toml`)
+
+```toml
+name = "grooming-server"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+routes = [{ pattern = "api.groomingonline.site", custom_domain = true }]
+
+[durable_objects]
+bindings = [{ name = "PET_ROOM", class_name = "PetRoom" }]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PetRoom"]
 ```
 
+- 배포는 `pnpm --filter server run deploy`(= `wrangler deploy`). `run`을 빼면 pnpm 내장 `deploy`(작업공간 패키지를 폴더로 복사하는 명령)가 돼서 Cloudflare에 아무것도 올라가지 않는다.
 - Durable Object 클래스는 `new_sqlite_classes`로 선언해야 SQLite 백엔드를 쓴다.
-- `custom_domain: true`로 배포하면 Cloudflare가 `api` 서브도메인 DNS를 자동으로 만든다. 루트와 `www`의 Vercel CNAME은 건드리지 않는다.
+- `custom_domain = true`로 배포하면 Cloudflare가 `api` 서브도메인 DNS 레코드와 인증서를 자동으로 만든다. 루트와 `www`의 Vercel 레코드는 건드리지 않는다. `groomingonline.site` DNS 영역이 배포하는 Cloudflare 계정에 있어야 한다.
+- 영역이 Cloudflare에 없으면 `routes` 줄을 지우고 배포한 뒤, 출력된 `https://grooming-server.<계정 서브도메인>.workers.dev`를 Vercel의 `VITE_API_URL`에 넣는다(CSP에 `*.workers.dev`가 이미 들어 있다).
+- 실제 배포에서는 `DEBUG`를 넣지 않는다.
+
+### Vercel (저장소 루트 `vercel.json`)
+
+- 프로젝트의 Root Directory는 비워 둔다(저장소 루트). 이 파일의 `installCommand`(`pnpm install --frozen-lockfile`), `buildCommand`(`pnpm --filter web build`), `outputDirectory`(`apps/web/dist`)가 대시보드의 Build 설정보다 우선한다.
+- 루트 `index.html`(메인페이지 데모)은 저장소에만 남고 배포되지 않는다.
+- 모든 응답에 보안 헤더를 붙인다: `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`.
+- CSP는 스크립트·스타일·글꼴을 같은 출처로만 받는다(인라인 스크립트 금지, 글꼴은 `@fontsource/jua`로 번들). API는 `connect-src`(HTTP·WebSocket), `img-src`(얼굴), `media-src`(울음소리)에 `api.groomingonline.site`와 대체 주소 `*.workers.dev`만 열어 둔다. API 주소를 바꾸면 CSP도 같이 고친다.
+- Vercel 미리보기의 의견 남기기 도구(vercel.live)는 CSP에 없어서 미리보기에서 뜨지 않는다.
 
 ## 9. 무료 한도 (Cloudflare Workers Free 기준)
 

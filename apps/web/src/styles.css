@@ -6,7 +6,7 @@
   --color-bg: #fff6e9;
   --color-surface: #ffffff;
   --color-ink: #4a3428;
-  --color-ink-soft: #8a7365;
+  --color-ink-soft: #7d675a;
   --color-accent: #ff8a65;
   /* 주요 버튼(--color-accent) 위 글자 */
   --color-on-accent: #3a1a0e;
@@ -218,6 +218,9 @@ button {
 }
 
 .hud__name {
+  /* 게임 화면의 제목(h1). 크기·글꼴은 .top을 따른다 */
+  margin: 0;
+  font: inherit;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -745,7 +748,7 @@ button {
   bottom: calc(100% + 1cqw);
   left: 50%;
   transform: translateX(-50%);
-  width: 46cqw;
+  width: 52cqw;
   background: var(--color-ink);
   color: var(--color-bg);
   border-radius: var(--radius-card);
@@ -767,6 +770,10 @@ button {
   font-size: 4cqw;
 }
 
+.tip__fx {
+  white-space: nowrap;
+}
+
 .tip .tw {
   margin-top: 0.6cqw;
   color: var(--color-accent);
@@ -784,10 +791,55 @@ button {
   transform: none;
 }
 
-.cell:hover .tip,
-.cell:has(.act:focus-visible) .tip {
+/* 터치 화면은 탭이 :hover로 남아 툴팁이 방을 가리므로, 마우스가 있을 때만 hover로 연다 */
+@media (hover: hover) {
+  .cell:hover .tip {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+
+.cell:has(.act:focus-visible) .tip,
+.cell--tip-open .tip {
   opacity: 1;
   visibility: visible;
+}
+
+/* 터치 화면에서 툴팁을 여는 `?`. 마우스·키보드는 hover·포커스로 열므로 숨긴다 */
+.tip-toggle {
+  display: none;
+}
+
+@media (hover: none) {
+  .tip-toggle {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: var(--outline) solid var(--color-ink);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-display);
+    font-size: 16px;
+    line-height: 1;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .tip-toggle[aria-expanded='true'] {
+    background: var(--color-ink);
+    color: var(--color-bg);
+  }
+}
+
+.tip-toggle:focus-visible {
+  outline: 0.6cqw solid var(--color-ink);
+  outline-offset: 0.4cqw;
 }
 
 /* ── 모달·카드·버튼 ── */
@@ -914,6 +966,12 @@ button {
   font-size: 3.8cqw;
 }
 
+.ev__fx {
+  display: block;
+  margin-top: 0.6cqw;
+  font-weight: 700;
+}
+
 /* ── 생성 화면 ── */
 .create-flow {
   display: flex;
@@ -932,6 +990,7 @@ button {
 
 .create-flow input[type='text'] {
   width: 80%;
+  min-height: 48px;
   font: inherit;
   font-size: 5cqw;
   text-align: center;
@@ -948,7 +1007,22 @@ button {
 
 .create-flow input[type='file'] {
   max-width: 100%;
+  min-height: 48px;
   font-size: 3.6cqw;
+  color: var(--color-ink);
+}
+
+/* 파일 고르기 버튼도 손가락으로 누르기 쉬운 크기(48px)로 */
+.create-flow input[type='file']::file-selector-button {
+  min-height: 48px;
+  margin-right: 2cqw;
+  padding: 0 4cqw;
+  border: var(--outline) solid var(--color-ink);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  cursor: pointer;
 }
 
 .create-flow audio {
@@ -1009,6 +1083,13 @@ button {
   display: flex;
   flex-direction: column;
   gap: 3cqw;
+}
+
+/* 초점을 옮겨 받는 묶음(누르는 것이 아님)이라 테두리를 그리지 않는다 */
+.ending:focus,
+.ending__reveal:focus,
+.act-grid:focus {
+  outline: none;
 }
 
 .ending__title {
@@ -1092,7 +1173,8 @@ button {
   text-align: center;
 }
 
-.memory-card__label {
+/* .card p(보조 글자색)보다 앞서도록 .memory-card를 붙인다: 보라 바탕 위 짙은 글자 */
+.memory-card .memory-card__label {
   margin: 0;
   padding: 0.6cqw 3cqw;
   border-radius: var(--radius-pill);

@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { deletePet, loadPetCredentials, restartAfterEnding } from './petApi.js';
+import {
+  deletePet,
+  getPetSocketUrl,
+  loadPetCredentials,
+  resolveApiBaseUrl,
+  restartAfterEnding,
+} from './petApi.js';
 
 const PET_ID = '6f1c2b1e-8a4d-4c1e-9f7a-2d3b4c5d6e7f';
 const BASE = 'http://api.test';
@@ -24,6 +30,32 @@ function fakeFetch(status: number, body?: unknown) {
       }),
   );
 }
+
+describe('resolveApiBaseUrl', () => {
+  it('VITE_API_URL이 있으면 그 주소를 쓰고 끝의 /는 뗀다', () => {
+    expect(resolveApiBaseUrl({ VITE_API_URL: 'https://api.example', PROD: true })).toBe(
+      'https://api.example',
+    );
+    expect(resolveApiBaseUrl({ VITE_API_URL: ' https://api.example// ', PROD: false })).toBe(
+      'https://api.example',
+    );
+  });
+
+  it('VITE_API_URL이 없으면 운영 빌드는 운영 API, 개발은 로컬 wrangler dev', () => {
+    expect(resolveApiBaseUrl({ PROD: true })).toBe('https://api.groomingonline.site');
+    expect(resolveApiBaseUrl({ VITE_API_URL: '', PROD: true })).toBe(
+      'https://api.groomingonline.site',
+    );
+    expect(resolveApiBaseUrl({ PROD: false })).toBe('http://localhost:8787');
+    expect(resolveApiBaseUrl(undefined)).toBe('http://localhost:8787');
+  });
+
+  it('운영 API 주소는 wss WebSocket 주소가 된다', () => {
+    expect(getPetSocketUrl(PET_ID, resolveApiBaseUrl({ PROD: true }))).toBe(
+      `wss://api.groomingonline.site/pets/${PET_ID}/ws`,
+    );
+  });
+});
 
 describe('loadPetCredentials', () => {
   it('형식이 맞을 때만 접근 정보를 돌려준다', () => {

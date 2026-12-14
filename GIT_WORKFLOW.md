@@ -162,8 +162,9 @@ git pull --rebase origin dev      # 계속 dev에서 개발
 | --- | --- | --- |
 | 프론트 Production (Vercel) | `dev → main` 머지 시 자동 배포 | 자동 |
 | 프론트 미리보기 (Vercel) | `dev`에 push할 때마다 자동 생성 (dev 브랜치 고정 URL) | 자동 |
-| 서버 (Cloudflare) | A 담당이 `pnpm --filter server deploy` (`wrangler deploy`) | `dev → main` 머지 직전 |
+| 서버 (Cloudflare) | A 담당이 `pnpm --filter server run deploy` (`wrangler deploy`) | `dev → main` 머지 직전 |
 
+- `run`을 빼고 `pnpm --filter server deploy`라고 쓰면 pnpm 내장 `deploy` 명령(패키지를 폴더로 복사)이 실행돼 Cloudflare에 배포되지 않는다.
 - 메시지 규약이 바뀌는 변경은 **서버를 먼저 배포**하고, 현재 `main` 클라이언트도 깨지지 않는지 확인한 뒤 `dev → main`을 머지한다.
 - 배포 후 #dev에 `배포: server <커밋 해시> / 변경 요약` 한 줄 남긴다.
 

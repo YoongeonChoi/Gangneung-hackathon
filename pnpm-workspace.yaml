@@ -1,3 +1,9 @@
 packages:
   - 'packages/*'
   - 'apps/*'
+
+# 설치 스크립트(postinstall)를 실행해도 되는 의존성. pnpm 11은 목록에 없는 스크립트가 있으면 설치를 실패시킨다(ERR_PNPM_IGNORED_BUILDS).
+# 둘 다 플랫폼별 네이티브 바이너리를 확인·연결하는 스크립트다 (esbuild: vite·wrangler 번들러, workerd: wrangler dev 런타임)
+allowBuilds:
+  esbuild: true
+  workerd: true
