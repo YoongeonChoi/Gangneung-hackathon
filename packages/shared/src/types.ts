@@ -53,6 +53,14 @@ export interface EndingSummary {
   topAction: ActionType | null;
 }
 
+/** localStorage['go:audio']에 저장하는 소리 설정. 음량은 0~1 */
+export interface AudioSettings {
+  muted: boolean;
+  master: number;
+  bgm: number;
+  sfx: number;
+}
+
 /** localStorage['go:pet']에 저장하는 접근 정보 */
 export interface PetCredentials {
   petId: string;

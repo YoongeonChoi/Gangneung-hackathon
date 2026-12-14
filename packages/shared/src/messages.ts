@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BALANCE } from './balance.js';
 import type {
+  AudioSettings,
   EndingMessage,
   EndingSummary,
   PetCredentials,
@@ -60,6 +61,15 @@ export const endingMessageSchema = z.object({
 }) satisfies z.ZodType<EndingMessage>;
 
 // ── localStorage ──
+
+const volumeSchema = z.number().min(0).max(1);
+
+export const audioSettingsSchema = z.object({
+  muted: z.boolean(),
+  master: volumeSchema,
+  bgm: volumeSchema,
+  sfx: volumeSchema,
+}) satisfies z.ZodType<AudioSettings>;
 
 export const petCredentialsSchema = z.object({
   petId: z.string().uuid(),

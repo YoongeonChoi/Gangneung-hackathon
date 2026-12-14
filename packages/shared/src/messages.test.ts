@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  audioSettingsSchema,
   endingMessageSchema,
   petCredentialsSchema,
   seniorChoiceMessageSchema,
@@ -70,5 +71,23 @@ describe('엔딩·노년기 메시지 스키마', () => {
       petCredentialsSchema.safeParse({ petId: '6f1c2b1e-8a4d-4c1e-9f7a-2d3b4c5d6e7f', token: '' })
         .success,
     ).toBe(false);
+  });
+});
+
+describe('audioSettingsSchema', () => {
+  it('음소거 여부와 0~1 음량 세 개를 받는다', () => {
+    expect(
+      audioSettingsSchema.safeParse({ muted: false, master: 0.8, bgm: 0.5, sfx: 1 }).success,
+    ).toBe(true);
+    expect(audioSettingsSchema.safeParse({ muted: true, master: 0, bgm: 0, sfx: 0 }).success).toBe(
+      true,
+    );
+    expect(
+      audioSettingsSchema.safeParse({ muted: false, master: 1.2, bgm: 0.5, sfx: 1 }).success,
+    ).toBe(false);
+    expect(audioSettingsSchema.safeParse({ muted: 'no', master: 1, bgm: 1, sfx: 1 }).success).toBe(
+      false,
+    );
+    expect(audioSettingsSchema.safeParse({ muted: false, master: 1 }).success).toBe(false);
   });
 });

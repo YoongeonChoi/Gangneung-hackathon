@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { EndingKind, EndingSummary, PetColor, Stage } from '@grooming/shared';
-import { CRY_RATE, playCryOnce } from '../audio/cry.js';
+import { sound } from '../audio/sound.js';
 import { createEndingStage, type EndingStage } from '../scene/ending/EndingStage.js';
 import { renderPetPortrait } from '../scene/ending/portrait.js';
 import { ACTION_LABELS, buildLeaveLetter, endingTitle } from './endingCopy.js';
@@ -17,8 +17,6 @@ export interface EndingScreenProps {
   summary: EndingSummary;
   pet: EndingPetInfo;
   faceUrl: string | null;
-  /** 떠남 엔딩에서 한 번 재생할 울음소리. 없으면 재생하지 않는다 */
-  voiceUrl: string | null;
   /** 서버 데이터 삭제 → 로컬 정리 → 생성 화면 이동. 실패하면 throw */
   onRestart: () => Promise<void>;
 }
@@ -36,7 +34,7 @@ function usePrefersReducedMotion(): boolean {
 
 /** 엔딩 화면: 연출(떠남/방생) → 편지 또는 추억 카드 → 새로 시작 */
 export function EndingScreen(props: EndingScreenProps): React.ReactElement {
-  const { kind, summary, pet, faceUrl, voiceUrl, onRestart } = props;
+  const { kind, summary, pet, faceUrl, onRestart } = props;
   const [phase, setPhase] = useState<Phase>('scene');
   const reducedMotion = usePrefersReducedMotion();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -62,10 +60,11 @@ export function EndingScreen(props: EndingScreenProps): React.ReactElement {
     };
   }, [kind, tier, value, pet.stage, faceUrl, reducedMotion]);
 
+  // 떠남: 배경음악을 멈추고 울음소리(없으면 기본 울음소리)를 0.75로 한 번. 화면을 떠나면 배경음악을 다시 튼다
   useEffect(() => {
-    if (kind !== 'left' || !voiceUrl) return;
-    return playCryOnce(voiceUrl, CRY_RATE.leaveEnding);
-  }, [kind, voiceUrl]);
+    if (kind !== 'left') return;
+    return sound.playLeaveEnding();
+  }, [kind]);
 
   const sceneLabel =
     kind === 'left'
